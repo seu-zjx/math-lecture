@@ -75,3 +75,11 @@ test('旧稿单段兼容；新稿提问停顿，改动保留其余读音；忽�
   assert.deepEqual(plan(doc).map(x=>x.text),['先观察。','请指出射影。'])
   assert.equal(plan(doc)[0].cue,'')
 })
+test('自编提问期间不展示本步答案，教师继续再展开',()=>{
+  const lesson={steps:[{speech:'先来观察。结果是多少？答案是七。'}],visual:{type:'none'}}
+  prepareSteps(lesson,'manual')
+  const items=plan(lesson)
+  assert.deepEqual(items.map(x=>x.holdBoard),[true,true,false])
+  assert.deepEqual(items.map(x=>x.revealBoard),[false,false,true])
+  assert.deepEqual(items.map(x=>x.waitForTeacher),[false,true,false])
+})

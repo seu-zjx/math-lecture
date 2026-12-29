@@ -4,7 +4,7 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
   let queue=[],index=0,task=null,state='idle',source='',message=''
   function emit(next){
     state=next
-    onState({state,source,message,item:queue[index]})
+    onState({state,source,message,item:queue[index],hasNext:index+1<queue.length})
   }
   function invalidate(){
     const old=task
@@ -35,8 +35,8 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
     const wait=()=>new Promise(resolve=>{job.unblock=resolve})
     message='';preparing('')
     try{
-      if(item.needsReview)throw Error('请在「语音备课」中确认本步讲稿。')
-      if(item.warning)throw Error(item.warning)
+      if(item.needsReview)throw Error('请在「语音备课」中确认第 '+(item.step+1)+' 步讲稿。')
+      if(item.warning)throw Error('第 '+(item.step+1)+' 步：'+item.warning)
       let failure
       for await(const clip of sources(item,signal,preparing)){
         if(job!==task)return
@@ -45,17 +45,21 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
         job.clip=clip
         source=clip.label
         try{
-          await clip.play(signal,()=>{
+          job.start=()=>{
             if(job!==task||job.clip!==clip||job.started)return
+            if(job.paused){job.pendingStart=true;return}
             job.started=true
+            job.pendingStart=false
             onStart(item)
-            if(!job.paused)emit('playing')
-          })
+            emit('playing')
+          }
+          await clip.play(signal,job.start)
         }catch(e){
           if(job!==task)return
           // Do not repeat a half-played sentence in a different voice.
           if(job.started)throw e
           job.clip=null
+          job.pendingStart=false
           failure=e
           continue
         }
@@ -91,6 +95,7 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
       task.paused=false
       emit(task.started?'playing':'preparing')
       task.clip?.resume()
+      if(task.pendingStart)task.start()
       task.unblock?.()
       task.unblock=null
     },

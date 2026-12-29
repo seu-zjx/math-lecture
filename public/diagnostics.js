@@ -1,3 +1,5 @@
+import {duration} from './audio.js'
+
 // These checks deliberately do not receive the teacher's question or picture.
 const probe='4x+7=39'
 const sample='把八代入原式，等式两边都等于三十九。'
@@ -79,7 +81,11 @@ export function bindChecks({dialog,api,setEngine,health}){
         field('probe-voice').append(player)
         status=['ok','音频 '+seconds.toFixed(1)+' 秒 · 请试听']
       }else{
-        if(key==='check'){setEngine(data.health);field('keyInfo').textContent='密钥验证通过。各项服务请分别检查。'}
+        if(key==='check'){
+          setEngine(data.health)
+          field('keyInfo').classList.remove('issue')
+          field('keyInfo').textContent='密钥验证通过。各项服务请分别检查。'
+        }
         status=checkResult(key,data)
       }
       const [state,label]=status
@@ -126,13 +132,4 @@ export function bindChecks({dialog,api,setEngine,health}){
   for(const btn of dialog.querySelectorAll('[data-probe]'))btn.onclick=()=>launch([btn.dataset.probe])
   field('selVoice').onchange=()=>{release();show('voice','','待检查')}
   return {reset,dispose(){run?.abort();release()}}
-}
-
-export async function duration(blob){
-  try{
-    const ctx=new OfflineAudioContext(1,1,24000)
-    const decoded=await ctx.decodeAudioData(await blob.arrayBuffer())
-    if(decoded.duration>0)return decoded.duration
-  }catch{ /* Not a playable recording. */ }
-  throw Object.assign(Error('无法解码这段音频，请重新合成。'),{code:'format'})
 }

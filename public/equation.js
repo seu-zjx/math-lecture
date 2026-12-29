@@ -119,7 +119,9 @@ function solvePolynomial(lhs,rhs,category){
   if(d!==1||/[()]/.test(lhs+rhs))steps.push(step('整理等式','括号外的系数要乘几项？',d===1?'分配括号外的因数，逐项相乘并合并同类项。':'等式两边同乘 '+d+'，整理为整数系数形式。',polynomial(...l.slice(0,3).map(n=>n*(d/l[3])))+'='+polynomial(...r.slice(0,3).map(n=>n*(d/r[3])))))
   if(!a){
     const root=frac(-c,b)
-    const value=frac(l[2]*b-l[1]*c,l[3]*b)
+    // The x² terms can cancel across the equals sign. Substitute x=-c/b
+    // into the original left side, not just its remaining linear part.
+    const value=frac(l[0]*c*c-l[1]*c*b+l[2]*b*b,l[3]*b*b)
     steps.push(step('把同类项放在一起','怎样让等式的一边只剩含未知数的项？','将未知数项集中到左边，常数项集中到右边，移项时注意变号。',polynomial(0,b,0)+'='+(-c)),
       step('把系数化为一','要让未知数单独留下，两边应同除以什么？','等式两边同除以未知数的非零系数，结果化简。','x=\\frac{'+(-c)+'}{'+b+'}='+root,'除以系数后，未知数等于'+spoken(root)+'。'),
       step('验根','将这个数代回原等式，左右两边各是多少？','把求得的值代回原方程，两边的值相等，所以它是原方程的解。','x='+root+'\\quad\\Longrightarrow\\quad \\text{左边}=\\text{右边}='+value,'代回原式，左边和右边都等于'+spoken(value)+'。'))
@@ -154,6 +156,7 @@ function solvePolynomial(lhs,rhs,category){
 
 export function solveEquation(text,level){
   if(typeof text!=='string'||text.length>250)return null
+  if(/[⁰¹³⁴-⁹₀-₉]/.test(text))return null
   const s=text.replace(/²/g,'^2').normalize('NFKC').replace(/[\s$]/g,'').replace(/[。?？!！]$/,'')
     .replace(/\\(?:left|right)/g,'').replace(/[−﹣–—]/g,'-').replace(/X/g,'x')
     .replace(/\\(?:d|t)?frac\{([+-]?\d+|x)\}\{(\d+)\}/g,'($1/$2)')

@@ -65,7 +65,7 @@ export function mountCube(el,visual,step=0){
   el.replaceChildren(panel);
   const svg=panel.querySelector('.cube-scene');
   const knob=name=>panel.querySelector('[data-do="'+name+'"]');
-  let yaw=initial, pitch=.412,scale=1,flat=false,drag=null,frame=0,ended=false;
+  let yaw=initial, pitch=.412,scale=1,flat=false,drag=null,frame=0,ended=false,cue='';
   const listener=new AbortController();
   const on=(target,type,fn)=>target.addEventListener(type,fn,{signal:listener.signal});
 
@@ -92,13 +92,15 @@ export function mountCube(el,visual,step=0){
     const path=(pts,c,width)=>`<polyline fill="none" points="${svgPoints(pts)}" stroke="${c}" stroke-width="${width}"/>`;
     const weight=clamp(size/12,1.4,2.5);
     const selected=step>=1||flat;
+    const projection=selected&&cue!=='show_perpendicular';
     const sides=visible.map(n=>points[n]);
     const segments=flat?[]:lines.map(([a,b])=>[points[a],points[b]]);
     // An edge is hidden when both its incident faces point away from the eye.
-    const front=(a,b)=>vertices[a].some((x,i)=>x===vertices[b][i]&&(x-.5)*view[i]>1e-6);
+    const facesViewer=(x,i)=>(x-(i===2?.5:0))*view[i]>1e-6;
+    const front=(a,b)=>vertices[a].some((x,i)=>x===vertices[b][i]&&facesViewer(x,i));
     if(!flat){
       faces.forEach((face,i)=>{
-        const frontFacing=vertices[face[0]].some((x,j)=>face.every(n=>vertices[n][j]===x)&&(x-.5)*view[j]>1e-6);
+        const frontFacing=vertices[face[0]].some((x,j)=>face.every(n=>vertices[n][j]===x)&&facesViewer(x,j));
         if(i===0)parts.push(area(face.map(n=>points[n]),'#8980ee',step<2?.27:.13));
         else if(frontFacing)parts.push(area(face.map(n=>points[n]),['','#a8abff','#9891fc','#847be7','#9891fc','#847be7'][i],step<2?(i===1?.18:i%2?.145:.09):.06));
       });
@@ -108,10 +110,13 @@ export function mountCube(el,visual,step=0){
         }
       }
     }
-    if(step>=2||flat)parts.push(area([base,top,end],'#9f94f9',flat?.2:.24));
-    if(selected){
-      segments.push([end,base],[base,top]);
+    if(step>=2||flat&&projection)parts.push(area([base,top,end],'#9f94f9',flat?.2:.24));
+    if(projection){
+      segments.push([end,base]);
       parts.push(seg(base,end,'#ffffff',weight*2.6),seg(base,end,green,weight*1.7,'8 5'));
+    }
+    if(selected){
+      segments.push([base,top]);
       parts.push(seg(base,top,indigo,weight*1.55));
     }
     segments.push([top,end]);
@@ -119,7 +124,7 @@ export function mountCube(el,visual,step=0){
     // Project a true 3D square corner and a circular angle arc onto the canvas.
     const unit=[dx/length,dy/length,0];
     const inPlane=(u,v)=>pixel(vertices[foot].map((x,i)=>x+unit[i]*u+(i===2?v:0)));
-    if(selected){
+    if(projection){
       const s=.096;
       parts.push(path([inPlane(s,0),inPlane(s,s),inPlane(0,s)],indigo,weight*.9));
     }
@@ -171,6 +176,8 @@ export function mountCube(el,visual,step=0){
     }
     svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
     svg.innerHTML=`<g font-family="Cambria, Times New Roman, serif" stroke-linecap="round" stroke-linejoin="round">${parts.join('')}</g>`;
+    svg.setAttribute('aria-label','正方体，斜线 '+from+to+(selected?'，垂线 '+from+foot:'')+
+      (projection?'，射影 '+foot+to:'')+(step>=2?'，所求角 '+from+to+foot:'')+'。可拖动或用方向键旋转。');
     knob('look').setAttribute('aria-pressed',String(flat));
     knob('plus').disabled=scale>=1.9;
     knob('minus').disabled=scale<=.58;
@@ -209,7 +216,7 @@ export function mountCube(el,visual,step=0){
   const observer=new ResizeObserver(draw);observer.observe(svg);
   render();
   return {
-    setStep(next){step=next;draw()},
+    setStep(next,action=''){step=next;cue=action;draw()},
     destroy(){ended=true;cancelAnimationFrame(frame);observer.disconnect();listener.abort();panel.remove()}
   };
 }
