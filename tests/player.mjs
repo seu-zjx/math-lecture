@@ -65,6 +65,41 @@ test('每次停止、换题和重听都废弃仍在准备或尚未回调的旧�
     assert.equal(player.state,'idle')
   }
 })
+test('变式与原题不共享播放任务；恢复提问后必须手动继续',async()=>{
+  const {player,pending,starts}=harness()
+  player.start([{text:'原题问',waitForTeacher:true},{text:'原题答'}])
+  await tick();pending[0].finish();await tick()
+  const restore=player.park()
+  assert.equal(player.state,'idle')
+  assert.ok(pending[0].signal.aborted)
+  player.replay();await tick()
+  assert.deepEqual(starts,['原题问'])
+  player.start([{text:'变式答',delayStart:true}]);await tick()
+  restore();pending[1].started();pending[1].finish();await tick()
+  assert.ok(pending[1].signal.aborted)
+  assert.equal(player.state,'waiting')
+  assert.deepEqual(starts,['原题问'])
+  player.resume();await tick()
+  assert.deepEqual(starts,['原题问','原题答'])
+  player.stop()
+})
+test('切换变式取消准备中或正在播放的音频，恢复后从当前句重听而不跳句',async()=>{
+  for(const slow of [true,false]){
+    const {player,pending,starts}=harness()
+    player.start([{text:'甲'},{text:'乙',slow},{text:'丙'}])
+    await tick();pending[0].finish();await tick()
+    const restore=player.park()
+    if(slow)pending[1].release();else pending[1].finish()
+    await tick();restore();await tick()
+    assert.equal(player.state,'paused')
+    assert.deepEqual(starts,slow?['甲']:['甲','乙'])
+    player.resume();await tick()
+    if(slow){pending[2].release();await tick()}
+    assert.equal(starts.at(-1),'乙')
+    assert.equal(player.state,'playing')
+    player.stop()
+  }
+})
 test('准备时暂停不得出声，播放中暂停不得提前推进',async()=>{
   const {player,pending,starts,events}=harness()
   player.start([{text:'甲',slow:true},{text:'乙'}]);await tick()

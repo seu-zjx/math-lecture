@@ -1,6 +1,7 @@
 import {solveEquation} from './equation.js'
 import {mountCube} from './cube.js'
 import {mountPlot} from './plot.js'
+import {mountFractions} from './fractions.js'
 import {localSolve} from './local.js'
 import {checksHTML,bindChecks} from './diagnostics.js'
 import {createPlayer} from './player.js'
@@ -8,12 +9,20 @@ import {createAudio} from './audio.js'
 import {plan,prepareSteps,segmentsFor,splitSpeech} from './segments.js'
 import {catalog,inventory,providers,pruneClips} from './recordings.js'
 import {openRehearsal} from './rehearsal.js'
+import {describeLesson,changeConditions,sameConditions,suggestVariant,methods} from './variants.js'
+import {conditionSummary,openConditions} from './condition-editor.js'
 
 const $=id=>document.getElementById(id)
 const out=(id,html)=>{$(id).innerHTML=html}
 const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const ico=(name,cl='')=>'<i class="'+cl+'" data-lucide="'+name+'"></i>'
-const icons=()=>{if(document.querySelector('i[data-lucide]'))window.lucide?.createIcons()}
+function icons(){
+ if(!window.lucide||!document.querySelector('i[data-lucide]'))return
+ window.lucide.createIcons()
+ // Lucide keeps this marker on the SVG. Don't recreate every existing
+ // icon on the page each time the teacher drags a coefficient one tick.
+ for(const svg of document.querySelectorAll('svg[data-lucide]'))svg.removeAttribute('data-lucide')
+}
 const flag=(id,show)=>$(id).hidden=!show
 const levels=['小学','初中','高中']
 const samples=[
@@ -34,6 +43,7 @@ let voice=localStorage.getItem('math.voice')||'stella'
 let useCloud=localStorage.getItem('math.tts')!=='device'
 let savedId=null, timer=0, sampleIndex=-1
 let checks=null,nativeVoice=''
+let baseProblem=null,currentProblem=null,original=null,lastFrame=null,draftEdits=0
 const api=async(name,data,signal)=>{
  let res
  try{
@@ -53,7 +63,11 @@ function setEngine(state){
  flag('linkApi',engine!=='ready')
  $('engine').textContent=({ready:'DeepSeek 密钥已验证',unverified:'验证 DeepSeek 连接',empty:'本机试讲 · 连接 DeepSeek',invalid:'本机试讲 · 更新密钥'})[engine]
  $('engine').classList.toggle('ok',engine==='ready')
+ localOption()
  refreshOffline()
+}
+function localOption(){
+ flag('solveLocal',!lesson&&!method&&!busy&&['ready','unverified'].includes(engine)&&!!question.trim())
 }
 function notice(msg='',action='',title='',info=false){
   const handwrite=msg&&msg.includes('自编板书')
@@ -65,8 +79,8 @@ function notice(msg='',action='',title='',info=false){
 function toast(s){clearTimeout(timer);flag('toast',true);$('toast').textContent=s;timer=setTimeout(()=>flag('toast',false),3100)}
 function warn(e){if($('dialog').open){let n=$('dialog').querySelector('.error');if(n){n.textContent=e.message;return}return toast(e.message)}notice(e.message,'settings','检查设置')}
 const dlg=$('dialog')
-function modal(title,html,cl=''){
- stopVoice()
+function modal(title,html,cl='',pauseOnly=false){
+ if(pauseOnly)player.pause();else stopVoice()
  disposeRehearsal?.();disposeRehearsal=null
  checks?.dispose();checks=null
  dlg.className=cl
@@ -126,7 +140,7 @@ function rich(t){
 function promptText(t){
  if(t.includes('$'))return rich(t)
  const formula=t.replace(/([ABCD])₁/g,'$1_1').replace(/²/g,'^2')
- return formula.split(/(ABCD\s*[-–—]\s*A_1B_1C_1D_1|[ABCD](?:_1)?[ABCD](?:_1)?(?:[ABCD](?:_1)?){0,2}|y\s*=\s*[-+\d .x^²]+|\d+\/\d+\s*[+×÷-]\s*\d+\/\d+)/ig).map((s,i)=>i%2?math(s.trim().replace(/(\d+)\/(\d+)/g,'\\frac{$1}{$2}')):esc(s.replaceAll('_1','₁').replaceAll('^2','²'))).join('')
+ return formula.split(/(ABCD\s*[-–—]\s*A_1B_1C_1D_1|[ABCD](?:_1)?[ABCD](?:_1)?(?:[ABCD](?:_1)?){0,2}|y\s*=\s*[-+\d .x^²/]+|\d+\/\d+\s*[+×÷-]\s*\d+\/\d+)/ig).map((s,i)=>i%2?math(s.trim().replace(/(\d+)\/(\d+)/g,'\\frac{$1}{$2}')):esc(s.replaceAll('_1','₁').replaceAll('^2','²'))).join('')
 }
 function updateGrade(){
  for(const el of document.querySelectorAll('[data-level]')){
@@ -137,6 +151,7 @@ function changeStage(v){
  if(!levels.includes(v))return
  localStorage.setItem(stageKey,v)
  $('grades').classList.remove('pick');if(level===v)return
+ if(original)applyProblem(baseProblem)
  level=v;updateGrade()
  if(sampleIndex>=0||(!question&&!picture))return demo(samples.findIndex(s=>s[0]===level))
  resetLesson();renderQuestion();notice('已切换为'+level+'。题目已保留，请重新生成该学段的讲解。','','',true)
@@ -145,34 +160,49 @@ function renderQuestion(){
  flag('qdisplay',!openEdit);flag('question',openEdit)
  $('question').value=question
  out('qdisplay',promptText(question));$('topic').textContent=level+(lesson?'数学  /  '+(sampleIndex>=0?samples[sampleIndex][1]:lesson.title):'数学')
- $('qbadge').textContent=sampleIndex>=0?'示例题':picture?'题图':mode==='manual'?'自编':'题目'
- $('methodName').textContent=method||'讲解要求'
- $('editQuestion').innerHTML=ico(openEdit?'check':'square-pen')+(openEdit?'完成':'编辑')
+ $('qbadge').textContent=original?'变式':sampleIndex>=0?'示例题':picture?'题图':mode==='manual'?'自编':'题目'
+ $('methodName').textContent=original?'变式条件':method||'讲解要求'
+ $('editQuestion').innerHTML=ico(openEdit?'check':'square-pen')+(openEdit?'完成':original?'改条件':'编辑')
  $('editQuestion').disabled=busy
- document.body.classList.toggle('proofread',!!picture&&openEdit);flag('photo',!!picture);flag('drop',!picture);flag('reread',!!picture)
- if(picture)$('thumb').src=picture;else $('thumb').removeAttribute('src')
+ document.body.classList.toggle('proofread',!!picture&&openEdit);flag('photo',!!picture);flag('drop',!picture);flag('reread',!!picture&&!original)
+ $('photo').querySelector('.circle').hidden=!!original
+ flag('referenceLabel',!!original)
+ if(!picture)$('thumb').removeAttribute('src')
+ else if($('thumb').getAttribute('src')!==picture)$('thumb').src=picture
  $('clear').disabled=busy||(!picture&&!question);$('question').disabled=busy
  $('solve').disabled=busy||(!question.trim()&&!lesson)
+ localOption()
  $('save').disabled=$('cast').disabled=!lesson||busy
- $('solve').innerHTML=busy?ico('loader-circle','spin')+busy:ico('sparkles')+(lesson&&sampleIndex<0?'重新讲解':'生成讲解')
+ $('solve').innerHTML=busy?ico('loader-circle','spin')+busy:original?ico('arrow-left-right')+'对照原题':ico('sparkles')+(lesson&&sampleIndex<0?'重新讲解':'生成讲解')
+ renderConditions()
  flag('board',!!lesson);flag('empty',!lesson)
  icons()
 }
 function beginEdit(){
+ if(original)return editConditions()
  stopVoice()
  openEdit=true;renderQuestion();$('question').focus();$('question').setSelectionRange(question.length,question.length)
 }
 function resetLesson(){
- variant=false;covered=false;catalogTicket++;offlineStatus='';audio.clear()
+ baseProblem=currentProblem=original=lastFrame=null;draftEdits=0
+ covered=false;catalogTicket++;offlineStatus='';audio.clear()
  stopVoice();setPen(false);lesson=null;display?.destroy();display=null;step=0;mode='';savedId=null;sampleIndex=-1;strokes=[];tab='scene';$('board').classList.remove('expanded');$('scene').replaceChildren();$('sourceImage').removeAttribute('src')
 }
 function newQuestion(){
  resetLesson();question='';picture='';method='';openEdit=true;notice();renderQuestion();$('question').focus()
 }
-function loadLesson(doc,how,id=null,sample=-1){
+function loadLesson(doc,how,id=null,sample=-1,source=null,canVary=true){
  resetLesson();sizeIcon();lesson=doc;mode=how;savedId=id;sampleIndex=sample;openEdit=false;notice()
  if(!lesson.steps.length)throw Error('讲解为空，请重新生成。')
  prepareSteps(lesson,how)
+ if(canVary&&!['manual','online'].includes(how))baseProblem=currentProblem=describeLesson(question,level,lesson,method)
+ if(source&&currentProblem){
+   const base=describeLesson(source.question,level,source.lesson,method)
+   if(base&&base.spec.kind===currentProblem.spec.kind){
+     baseProblem=base
+     original={...source,savedId:null,mode:'local',sampleIndex:-1}
+   }
+ }
  renderQuestion();updateGrade();buildScene();showStep(0);refreshOffline()
 }
 function demo(i){
@@ -180,52 +210,127 @@ function demo(i){
  if(!result)throw Error('此例题载入失败，请重新选择。')
  level=s;$('grades').classList.remove('pick');localStorage.setItem(stageKey,level);picture='';method='';question=q;loadLesson(result,'sample',null,i)
 }
-function fractions(root){
- const m=question.normalize('NFKC').replace(/\s|\$|计算|。|[:：]/g,'').replace(/\\frac\{(\d+)\}\{(\d+)\}/g,'$1/$2').match(/^(\d+)\/(\d+)\+(\d+)\/(\d+)$/)
- const values=lesson.visual.values||m?.slice(1).map(Number)
- if(!values)return
- const [a,b,c,d]=values
- if(![a,b,c,d].every(n=>Number.isInteger(n)&&n>=1&&n<=30)||a>b||c>d)return
- let unit=b
- while(unit%d!==0)unit+=b
- if(unit>30)return
- root.className='fractions'
- const strip=(num,den,color)=>'<div class="fraction-row"><span>'+math('\\frac{'+num+'}{'+den+'}')+'</span><div class="strip">'+Array.from({length:den},(_,i)=>'<b style="background:'+(i<num?color:'#ffffff')+'"></b>').join('')+'</div></div>'
- const x=a*unit/b,y=c*unit/d
- display={setStep(n,cue){
-  if(cue==='show_wholes'){
-    root.innerHTML='<h3>先比较两个整体</h3><div class="whole"></div><div class="whole"></div>'
-    return
-  }
-  const base=strip(n?x:a,n?unit:b,'#8779ff')+strip(n?y:c,n?unit:d,'#39bdad')
-  root.innerHTML='<h3>'+(n===0?'把两个整体平均分':n===1?'换成一样大的小份':'把同样大的份合起来')+'</h3>'+base+(n>1?'<div class="frac-result">'+math('\\frac{'+x+'}{'+unit+'}+\\frac{'+y+'}{'+unit+'}=\\frac{'+(x+y)+'}{'+unit+'}')+'</div>':'')
- },destroy(){root.replaceChildren();root.className=''}}
+function projectedQuestion(){
+ out('projectQ',(original?'<span class="condition-tag">变式</span> ':'')+promptText(question||'请看原题图'))
+}
+function saveLabel(){
+ const label=original?(savedId?'保存变式':'另存变式'):'保存本题'
+ $('save').querySelector('span').textContent=label
+ $('save').title=label
+ $('save').setAttribute('aria-label',label)
+}
+function renderConditions(){
+ saveLabel()
+ document.body.classList.toggle('variant',!!original)
+ flag('manual',!original)
+ if(project)projectedQuestion()
+ flag('variantBar',!!currentProblem)
+ if(!currentProblem)return
+ const {spec}=currentProblem
+ flag('variantTag',!!original);flag('originalTag',!original)
+ out('conditionNow',conditionSummary(spec,math))
+ const choices=methods(spec)
+ flag('hasMethods',choices.length)
+ $('conditions').title=choices.length?'当前解法：'+choices.find(([id])=>id===(spec.strategy||''))[1]:'修改图形或算式中的条件'
+ $('suggest').querySelector('span').textContent=original?'换一组':'生成变式'
+ flag('restore',!!original)
+ for(const id of ['conditions','suggest','restore'])$(id).disabled=!!busy
+}
+function editConditions(){
+ if(!currentProblem||busy)return
+ openConditions({dialog:dlg,modal,base:baseProblem,current:currentProblem,apply:switchProblem,promptText,esc})
+}
+function compareQuestions(){
+ if(!original)return
+ const card=(doc,name)=>{
+   const label=methods(doc.spec).find(([id])=>id===(doc.spec.strategy||''))?.[1]
+   return '<section><b>'+name+(label?' · '+label:'')+'</b><div>'+promptText(doc.question)+'</div></section>'
+ }
+ modal('对照题干','<div class="compare-questions">'+card(baseProblem,'原题')+card(currentProblem,'变式')+'</div>'+
+   '<div class="actions"><button class="white" data-do="backToBase">恢复原题</button><button class="primary" data-do="close">返回变式</button></div>','compare',true)
+}
+function changeOnDiagram(i,value){
+ if(busy||dlg.open||!currentProblem)return false
+ const {values,strategy}=currentProblem.spec
+ const changed=values.with(i,value??baseProblem.spec.values[i])
+ try{return switchProblem(changeConditions(baseProblem,changed,strategy),currentProblem.spec.kind!=='cube')}
+ catch(e){toast(e.message);return false}
+}
+function markEdited(){if(original)draftEdits++}
+function switchProblem(next,reveal=false){
+ if(sameConditions(next.spec,currentProblem.spec))return false
+ if(draftEdits){
+   ask('替换当前变式？','本组变式有未保存的手改内容或批注。要留用，请取消后先保存变式。原题不会被改动。',
+     '放弃改动并切换',()=>applyProblem(next,reveal))
+   return false
+ }
+ applyProblem(next,reveal)
+ return true
+}
+function applyProblem(next,reveal=false){
+ // Keep an untouched original, including unsaved teacher overrides. A new
+ // variant never inherits its parent's storage ID or any live audio task.
+ const restoring=next===baseProblem
+ if(!original){
+   original={question,lesson,strokes,savedId,mode,sampleIndex,step,tab,project,
+     voiceMode:$('voiceMode').value,frame:lastFrame,view:display?.view?.(),bookmark:player.park()}
+ }else if(player.state!=='idle')stopVoice()
+ const source=original
+ const sameView=restoring&&source.project===project&&source.voiceMode===$('voiceMode').value
+ const last=step===lesson.steps.length-1
+ clearTimeout(timer);flag('toast',false)
+ line=null;openEdit=false;draftEdits=0
+ catalogTicket++;offlineStatus='';audio.clear()
+ currentProblem=next;question=next.question;lesson=next.lesson
+ if(restoring){
+   ;({savedId,mode,sampleIndex,step,strokes,tab}=source)
+   original=null
+ }else{
+   savedId=null;mode='variant';sampleIndex=-1
+   step=last?lesson.steps.length-1:Math.min(step,lesson.steps.length-1)
+   // Diagram ink is position dependent; only the reference photo is invariant.
+   strokes=strokes.filter(s=>s.key.endsWith('image'))
+   tab='scene'
+ }
+ renderQuestion()
+ const selected=tab
+ if(display?.setConditions){
+   display.setConditions(lesson.visual,next.spec.values)
+   if(restoring&&source.view)display.restoreView(source.view)
+ }else buildScene()
+ setTab(selected)
+ // A deliberate drag demonstrates the curve, but not later steps or answers
+ // in hint mode. Restoring a question restores its exact reveal point.
+ showStep(step,sameView?source.frame:reveal&&$('voiceMode').value!=='hint'?{reveal:true}:null)
+ if(sameView)source.bookmark?.()
+ refreshOffline()
 }
 function buildScene(){
  display?.destroy();display=null
  const visual=lesson.visual,el=$('scene')
  el.replaceChildren();el.className=''
  const isCube=visual.type==='cube',plot=visual.type==='function'
- if(isCube)display=mountCube(el,visual,step)
- else if(plot)display=mountPlot(el,visual,step,changed=>{
-   variant=changed
-   if(variant)player.pause()
-   voiceButton()
- })
- else if(visual.demo==='fraction'||mode==='local'||mode==='sample'||mode==='saved'&&lesson.title==='分数的加法')fractions(el)
+ if(isCube)display=mountCube(el,visual,step,currentProblem?changeOnDiagram:null)
+ else if(plot){
+   display=mountPlot(el,baseProblem?.lesson.visual||visual,step,currentProblem?changeOnDiagram:null)
+   if(currentProblem)display.setConditions(visual,currentProblem.spec.values)
+ }
+ else if(visual.demo==='fraction'||mode==='local'||mode==='sample'||mode==='saved'&&lesson.title==='分数的加法'){
+   display=mountFractions(el,visual,question,math,currentProblem?changeOnDiagram:null)
+ }
  out('visualTitle',ico(isCube?'box':plot?'chart-spline':display?'panels-top-left':'presentation')+(isCube?'三维演示':plot?'函数图像':display?'分数演示':'课堂板书'))
- flag('sceneHelp',isCube);out('sceneHelp',ico('hand')+'拖动旋转')
- if(picture)$('sourceImage').src=picture
+ flag('sceneHelp',isCube);out('sceneHelp',ico('hand')+'拖动旋转'+(isCube&&currentProblem?'<span> · 点顶点换线</span>':''))
+ if(picture&&$('sourceImage').getAttribute('src')!==picture)$('sourceImage').src=picture
  flag('tabs',!!picture)
  out('tabs','<button data-do="scene">演示</button><button data-do="image">原图</button>')
  tab=picture&&!display?'image':'scene'
  setTab(tab)
 }
 function setTab(name){
- setPen(false);tab=name;flag('scene',tab==='scene');flag('photoBoard',tab==='image')
+ tab=name;flag('scene',tab==='scene');flag('photoBoard',tab==='image')
  flag('sceneHelp',tab==='scene'&&lesson?.visual.type==='cube')
  for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.do===tab)
- refreshInk()
+ setPen(false)
 }
 function renderStep(s){
  return '<div>'+rich(s.body)+'</div>'+(s.formula?'<div class="formula">'+math(s.formula,true)+'</div>':'')
@@ -236,6 +341,7 @@ function openingCue(cue){
 function showStep(n,item=null){
  if(!lesson||n<0||n>=lesson.steps.length)return
  if(!item)stopVoice()
+ lastFrame=item
  const hint=item?item.hint:$('voiceMode').value==='hint'
  const opening=hint||project&&!item?plan(lesson,n)[0]:null
  const cue=item?.cue||openingCue(opening?.cue)
@@ -259,7 +365,7 @@ function showStep(n,item=null){
  const top=target.getBoundingClientRect().top-$('steps').getBoundingClientRect().top
  if(top<0||top+target.offsetHeight>$('steps').clientHeight)$('steps').scrollTop+=top-6
  const shown=hint||hold||cue==='hide_construction'?Math.max(0,n-1):n
- display?.setStep(shown,cue,steps[shown].plotStage)
+ display?.setStep(shown,cue,steps[shown].plotStage,n)
  if(!display){
    out('scene','<div class="blackboard">'+steps.slice(0,covered?n:n+1).map((s,i)=>'<section><h3>'+(i+1)+'. '+rich(s.title)+'</h3>'+renderStep(s)+'</section>').join('')+(covered?'<h3>'+rich(steps[n].hint||'请先思考')+'</h3>':'')+'</div>')
    const bb=$('scene').firstElementChild;bb.scrollTop=bb.scrollHeight
@@ -323,6 +429,7 @@ function handleFallback(reason){
 }
 async function generate(){
  if(busy||!question.trim())return
+ if(original)return compareQuestions()
  if(/二次函数|抛物线/.test(question)&&/x2(?!\d)/i.test(question)){
    beginEdit();return notice('请核对 x2：如果是平方，请改成 x² 或 x^2；如果是下标，请写 x_2。')
  }
@@ -369,15 +476,14 @@ const player=createPlayer({
    if(step!==item.step||item.cue||item.hint||item.holdBoard||item.revealBoard||covered&&item.at===0)showStep(item.step,item)
  }
 })
-let voiceState={state:'idle'},offlineStatus='',variant=false,covered=false,disposeRehearsal=null
+let voiceState={state:'idle'},offlineStatus='',covered=false,disposeRehearsal=null
 function voiceButton(){
  const {state,item,source,message}=voiceState
  const running=['preparing','playing'].includes(state),hold=['paused','waiting'].includes(state)
- const action=running?['pause','暂停']:hold?['play','继续']:state==='failed'?['rotate-ccw','重试']:['volume-2','语音讲解']
+ const action=running?['pause','暂停']:hold?['play','继续']:state==='failed'?['rotate-ccw','重试']:['volume-2',original?'讲解变式':'语音讲解']
  out('voice',ico(action[0])+action[1])
- $('voice').disabled=variant
  $('voice').setAttribute('aria-pressed',String(running))
- $('replay').disabled=variant||!item
+ $('replay').disabled=!item
  $('stopVoice').disabled=state==='idle'
  const sourceName=providers(voiceSettings()).find(p=>p.available)?.label||'浏览器朗读'
  const position=item?' · '+(item.at+1)+'/'+item.total+' 句':''
@@ -386,8 +492,8 @@ function voiceButton(){
    paused:'已暂停'+position,waiting:'等待学生回答 · 点继续',failed:message,ended:'本次讲解结束'
  }[state]
  const status=$('voiceStatus')
- status.dataset.state=variant?'paused':state
- status.textContent=status.title=variant?'变式中 · 恢复原题后再讲':label
+ status.dataset.state=state
+ status.textContent=status.title=original?'变式 · '+label:label
  icons()
 }
 let catalogTicket=0
@@ -406,7 +512,7 @@ async function refreshOffline(){
 }
 function stopVoice(){player.stop()}
 function speak(){
- if(!lesson||variant)return
+ if(!lesson)return
  if(['preparing','playing'].includes(player.state))return player.pause()
  if(player.state==='waiting'&&!voiceState.hasNext){
    player.resume()
@@ -424,7 +530,7 @@ function speak(){
 }
 function rehearse(){
  const index=player.state==='failed'?voiceState.item.step:step
- disposeRehearsal=openRehearsal({dialog:dlg,modal,lesson,step:index,esc,renderStep,audio,settings:voiceSettings,save,refresh:refreshOffline})
+ disposeRehearsal=openRehearsal({dialog:dlg,modal,lesson,step:index,esc,renderStep,audio,settings:voiceSettings,save,refresh:refreshOffline,markEdited,variant:!!original})
 }
 $('voiceMode').onchange=()=>showStep(step)
 function refreshInk(){
@@ -433,37 +539,52 @@ function refreshInk(){
  const m=window.devicePixelRatio||1,w=can.width=Math.round(can.clientWidth*m),h=can.height=Math.round(can.clientHeight*m)
  const ctx=can.getContext('2d')
  ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=m*3
+ const photo=tab==='image'&&$('sourceImage').getBoundingClientRect()
+ const bounds=can.getBoundingClientRect()
  for(const stroke of strokes){
   if(stroke.key!==step+tab)continue
   ctx.strokeStyle=stroke.color;ctx.beginPath()
-  stroke.pts.forEach(([x,y])=>ctx.lineTo(x*w,y*h))
+  // New photo annotations follow the image when projected or resized.
+  // Legacy strokes keep the original stage-relative coordinate system.
+  if(stroke.onPhoto&&photo){
+    stroke.pts.forEach(([x,y])=>ctx.lineTo((photo.left-bounds.left+x*photo.width)*m,(photo.top-bounds.top+y*photo.height)*m))
+  }else stroke.pts.forEach(([x,y])=>ctx.lineTo(x*w,y*h))
   ctx.stroke()
  }
 }
 function setPen(on){
+ const changed=drawing!==on
  drawing=on;flag('ink',on||!!lesson&&strokes.some(s=>s.key===step+tab))
  $('ink').style.pointerEvents=on?'auto':'none';flag('pens',on)
- $('draw').classList.toggle('on',on)
- $('draw').innerHTML=ico('pencil-line')+(on?'收笔':'批注')
+ if(changed){
+   $('draw').classList.toggle('on',on)
+   $('draw').innerHTML=ico('pencil-line')+(on?'收笔':'批注')
+   icons()
+ }
  if(on){document.querySelectorAll('[data-col]').forEach(b=>{b.style.setProperty('--dot',b.dataset.col);b.classList.toggle('on',b.dataset.col===paint)})}
- icons();refreshInk()
+ refreshInk()
 }
-function strokePoint(e){let box=$('ink').getBoundingClientRect();return [(e.clientX-box.x)/box.width,(e.clientY-box.y)/box.height]}
+function strokePoint(e,onPhoto){
+ const box=$(onPhoto?'sourceImage':'ink').getBoundingClientRect()
+ return [(e.clientX-box.x)/box.width,(e.clientY-box.y)/box.height]
+}
 $('ink').onpointerdown=e=>{
  if(!drawing)return
  $('ink').setPointerCapture(e.pointerId)
- let pt=strokePoint(e)
- line={key:step+tab,color:paint,pts:[pt,[pt[0]+.001,pt[1]+.001]]};strokes.push(line);refreshInk()
+ const onPhoto=tab==='image'&&$('sourceImage').clientWidth>0
+ const pt=strokePoint(e,onPhoto)
+ line={key:step+tab,color:paint,onPhoto,pts:[pt,[pt[0]+.001,pt[1]+.001]]};strokes.push(line);markEdited();refreshInk()
 }
-$('ink').onpointermove=e=>{if(line&&drawing&&$('ink').hasPointerCapture(e.pointerId)){line.pts.push(strokePoint(e));refreshInk()}}
+$('ink').onpointermove=e=>{if(line&&drawing&&$('ink').hasPointerCapture(e.pointerId)){line.pts.push(strokePoint(e,line.onPhoto));refreshInk()}}
 $('ink').onpointerup=$('ink').onpointercancel=()=>line=null
-new ResizeObserver(()=>refreshInk()).observe($('stage'))
+const inkObserver=new ResizeObserver(refreshInk)
+inkObserver.observe($('stage'));inkObserver.observe($('sourceImage'))
 function projectMode(on){
  project=on;stopVoice();setPen(false)
  document.body.classList.toggle('project',on);flag('screen-title',on)
  $('board').classList.remove('expanded')
  if(on){
-  out('projectQ',promptText(question||'请看原题图'))
+  projectedQuestion()
   document.body.style.setProperty('--qheight',$('screen-title').offsetHeight+'px')
   showStep(0);window.scrollTo(0,0)
   document.documentElement.requestFullscreen?.().catch(()=>toast('已进入大字投屏模式'))
@@ -490,23 +611,29 @@ async function record(action,row){
  })}finally{db.close()}
 }
 async function save(announce=true){
- const doc=lesson,id=savedId||crypto.randomUUID()
- const row=structuredClone({id,question,picture,method,lesson,level,strokes,updated:Date.now()})
+ const doc=lesson,id=savedId||crypto.randomUUID(),revision=draftEdits
+ // A saved variant contains a detached original for one-click restoration.
+ // Never persist live callbacks or an ID that could overwrite the source row.
+ const source=original?{question:original.question,lesson:original.lesson,strokes:original.strokes,step:original.step,tab:original.tab}:undefined
+ // Persist an explicit opt-out for manual and online work, even if all
+ // readings were confirmed later and its title resembles a local lesson.
+ const row=structuredClone({id,question,picture,method,lesson,level,strokes,updated:Date.now(),source,canVary:!!currentProblem})
  await record('put',row)
  const keep=new Set(plan(row.lesson,0,'continuous').filter(x=>!x.warning).map(x=>x.text))
  let cleanup=true
  try{await pruneClips(id,keep)}catch{cleanup=false}
  if(lesson===doc){
-   savedId=id;refreshOffline()
-   if(announce)toast(cleanup?'已保存到本机题库':'讲稿已保存，但旧音频清理失败。')
- }
+   savedId=id;saveLabel();refreshOffline()
+   if(revision===draftEdits)draftEdits=0
+   if(announce)toast(cleanup?(source?'变式已独立保存，原题未改动':'已保存到本机题库'):'讲稿已保存，但旧音频清理失败。')
+ }else if(original?.lesson===doc)original.savedId=id
  return id
 }
 let saved=[]
 async function library(){
  stopVoice()
  saved=(await record('getAll')).sort((a,b)=>b.updated-a.updated)
- modal('我的题库','<p>保存在这台电脑的当前浏览器中，点击题目即可打开。</p>'+(saved.length?saved.map((a,i)=>'<div class="saveditem"><button class="choice" data-load="'+i+'"><strong>'+esc(a.level)+'　'+esc(a.lesson.title)+'</strong><p>'+esc(a.question||'图片题')+'</p><small>'+new Date(a.updated).toLocaleString('zh-CN')+'</small></button><button class="icon" aria-label="删除题目" data-del="'+i+'">'+ico('trash-2')+'</button></div>').join(''):'<p style="padding:34px 0;text-align:center">题库还是空的。点击「保存本题」留住讲解和批注。</p>'))
+ modal('我的题库','<p>保存在这台电脑的当前浏览器中，点击题目即可打开。</p>'+(saved.length?saved.map((a,i)=>'<div class="saveditem"><button class="choice" data-load="'+i+'"><strong>'+esc(a.level)+'　'+(a.source?'变式 · ':'')+esc(a.lesson.title)+'</strong><p>'+esc(a.question||'图片题')+'</p><small>'+new Date(a.updated).toLocaleString('zh-CN')+'</small></button><button class="icon" aria-label="删除题目" data-del="'+i+'">'+ico('trash-2')+'</button></div>').join(''):'<p style="padding:34px 0;text-align:center">题库还是空的。点击「保存本题」留住讲解和批注。</p>'))
 }
 
 
@@ -524,6 +651,13 @@ const actions={
  'remove-photo'(){picture='';resetLesson();notice();beginEdit()},
  preview(){modal('原始题图','<img id="zoomPhoto" alt="原始题图">','preview');$('zoomPhoto').src=picture},
  reread,solve:generate,edit(){if(openEdit){openEdit=false;renderQuestion()}else beginEdit()},
+ solveLocal(){
+   if(lesson||method||!question.trim())return
+   const result=localSolve(question,level)||solveEquation(question,level)
+   if(!result)return notice('本机规则无法完整识别这道题。请核对题干、上下标和条件，或选择「生成讲解」在线解题。')
+   loadLesson(result,'local')
+   toast('已在本机生成讲解，未上传题目')
+ },
  examples:showSamples,settings,
  prefs(){const value=$('selGrade').value
    rate=Number($('selRate').value);voice=$('selVoice').value;useCloud=$('selTTS').value==='auto'
@@ -532,10 +666,15 @@ const actions={
  },
  verify:btn=>changeKey('verify',btn),forget:btn=>changeKey('forget',btn),
  dismiss:()=>notice(),close:()=>dlg.close(),clear:newQuestion,manual,applyManual:createManual,
- method(){modal('这道题想怎么讲','<p>仅本题生效，换题后继续使用默认学段。指定讲法需要连接 DeepSeek。</p><textarea id="methodInput" maxlength="1500" rows="4" placeholder="例如：尚未学过向量法，请用几何法讲。">'+esc(method)+'</textarea>'+acts('应用要求','applyMethod'))},
+ method(){if(original)return editConditions();modal('这道题想怎么讲','<p>仅本题生效，换题后继续使用默认学段。指定讲法需要连接 DeepSeek。</p><textarea id="methodInput" maxlength="1500" rows="4" placeholder="例如：尚未学过向量法，请用几何法讲。">'+esc(method)+'</textarea>'+acts('应用要求','applyMethod'))},
  applyMethod(){const m=bytes('methodInput');dlg.close();if(m!==method){method=m;resetLesson();renderQuestion();notice(m?'讲解要求已更新。请重新生成讲解。':'已恢复默认讲法。','','',true)}},
- draw:()=>setPen(!drawing),undo(){const j=strokes.findLastIndex(x=>x.key===step+tab);if(j>=0)strokes.splice(j,1);refreshInk()},
- wipe(){strokes=strokes.filter(x=>x.key!==step+tab);refreshInk()},
+ conditions:editConditions,restore:()=>switchProblem(baseProblem),
+ compare:compareQuestions,backToBase(){dlg.close();switchProblem(baseProblem)},
+ suggest(){
+   try{switchProblem(suggestVariant(baseProblem,currentProblem))}catch(e){toast(e.message)}
+ },
+ draw:()=>setPen(!drawing),undo(){const j=strokes.findLastIndex(x=>x.key===step+tab);if(j>=0){strokes.splice(j,1);markEdited()}refreshInk()},
+ wipe(){const count=strokes.length;strokes=strokes.filter(x=>x.key!==step+tab);if(count!==strokes.length)markEdited();refreshInk()},
  scene:()=>setTab('scene'),image:()=>setTab('image'),
  expand(){stopVoice();$('board').classList.toggle('expanded');sizeIcon();$('board').scrollIntoView({block:'start'})},
  cast:()=>projectMode(true),exit:()=>projectMode(false),
@@ -549,7 +688,7 @@ const actions={
   const previous=lesson.steps[step],speech=bytes('sRead')
   const segments=speech===previous.speech?segmentsFor(previous):splitSpeech(speech,segmentsFor(previous))
   lesson.steps[step]={...previous,title:bytes('sName'),hint:bytes('sHint'),body:bytes('sBody'),formula:bytes('sMath'),speech,segments}
-  dlg.close();showStep(step);refreshOffline();toast('已修改本步，请保存本题以便下次使用')
+  markEdited();dlg.close();showStep(step);refreshOffline();toast('已修改本步，请保存'+(original?'变式':'本题')+'以便下次使用')
  },save,library
 }
 document.addEventListener('click',async e=>{
@@ -571,13 +710,15 @@ document.addEventListener('click',async e=>{
       try{
         await pruneClips(key);await record('delete',key)
         if(key===savedId){savedId=null;audio.clear();refreshOffline()}
+         if(key===original?.savedId)original.savedId=null
+         saveLabel()
         await library()
       }catch(err){warn(err)}
     })
   }else if(a.load){
     let rec=saved[+a.load]
     dlg.close();level=rec.level;localStorage.setItem(stageKey,level);question=rec.question;picture=rec.picture;method=rec.method
-    loadLesson(rec.lesson,'saved',rec.id);strokes=rec.strokes||[];setPen(false);window.scrollTo(0,0)
+    loadLesson(rec.lesson,'saved',rec.id,-1,rec.source,rec.canVary);strokes=rec.strokes||[];setPen(false);window.scrollTo(0,0)
   }
  }catch(err){warn(err)}
 })
@@ -586,6 +727,7 @@ $('question').addEventListener('input',()=>{
  question=$('question').value;notice()
  if(lesson){resetLesson();renderQuestion();$('question').setSelectionRange(start,end)}
  $('clear').disabled=!question&&!picture;$('solve').disabled=!question.trim()
+ localOption()
 })
 $('qdisplay').onclick=()=>{if(!busy)beginEdit()}
 $('qdisplay').onkeydown=e=>{if(e.key==='Enter'&&!busy)beginEdit()}

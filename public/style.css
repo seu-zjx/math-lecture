@@ -112,7 +112,7 @@ footer button.light{font-size:12px;color:#78839b}
 #empty>svg{width:36px;height:36px;color:#a7a6cf}
 #empty h2{color:#3e455a;font-size:20px;margin:16px 0 7px}
 #empty button{margin:18px auto}
-#toast{position:fixed;z-index:40;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 22px;background:#212c47;color:white;border-radius:12px;max-width:92vw;text-align:center;font-size:14px;box-shadow:0 3px 12px #1b2d4b22}
+#toast{position:fixed;z-index:40;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 22px;background:#212c47;color:white;border-radius:12px;max-width:92vw;text-align:center;font-size:14px;box-shadow:0 3px 12px #1b2d4b22;pointer-events:none}
 .dialoghead{gap:10px;margin-bottom:16px}
 h2{font-size:20px}h3{font-size:16px}
 dialog{color:var(--ink);border:none;border-radius:19px;padding:24px 26px;max-width:min(560px,92vw);width:100%;max-height:90dvh;box-shadow:0 12px 74px #1e293b29}
@@ -294,6 +294,9 @@ body.project #rehearse{display:none}
 .strip,.whole{height:clamp(38px,4.3vw,72px);border:2px solid #8f95b0;display:flex;overflow:hidden;border-radius:5px;background:white}
 .strip b{flex:1}
 .strip b+b{border-left:1px solid #777d9a}
+.strip[role=slider]{cursor:pointer;touch-action:manipulation}
+.strip[role=slider] b:hover{box-shadow:inset 0 0 0 2px #473acc}
+.fractions small{font-size:12px;color:#59667d}
 .whole{width:calc(100% - 58px);margin-left:58px;background:#e2defe;border-color:#8c80f7}
 .whole+.whole{background:#cef2eb;border-color:#38b3a1}
 .frac-result{font-size:26px;color:#4035a2}
@@ -327,4 +330,78 @@ dialog.rehearsal{max-width:min(630px,94vw)}
   .sentence .speak{padding:0 8px}
   .rehearsal .actions{gap:4px;flex-wrap:wrap}
   .rehearsal .actions button{font-size:13px;padding:6px}
+}
+
+/* Keep the condition controls outside the drawing canvas and reachable in
+   projection and expanded view. The formula can scroll without moving buttons. */
+.visual{container-type:inline-size}
+#variantBar,.condition-tools,.condition-summary{display:flex;align-items:center;gap:8px}
+#variantBar{padding:7px 15px;flex:none;background:#f8f9fe;border-bottom:1px solid #e7e9f4}
+.condition-summary{flex:1;min-width:0}
+.condition-tag{font-weight:650;color:#4940bc;background:#eae8ff;padding:3px 8px;border-radius:6px;white-space:nowrap;font-size:13px}
+#conditionNow{min-width:0;overflow:auto;scrollbar-width:thin;white-space:nowrap;color:#4035a2;font-size:15px;padding:2px 0}
+.condition-tools{gap:5px}
+.condition-tools button{height:32px;padding:0 8px;gap:4px;border:1px solid #dbdef0;background:white;font-size:13px;border-radius:8px;color:#4439b3}
+.condition-tools svg{width:15px;height:15px}
+.condition-tools button:hover{border-color:#a7a2e9;background:#f6f5ff}
+.variant #qbadge,.variant .condition-tag{background:#ffe9c4;color:#854104}
+#variantTag{gap:4px}
+#variantTag svg{width:14px;height:14px}
+#variantTag:hover{background:#ffdfa7}
+.compare-questions{display:grid;gap:14px}
+.compare-questions section{background:#f5f4ff;color:#383487;padding:14px 16px;border-radius:12px;line-height:1.9;overflow-wrap:anywhere}
+.compare-questions section+section{color:#784109;background:#fff7e9}
+.compare-questions b{font-size:14px}
+.project .compare-questions section{font-size:clamp(17px,2vw,28px)}
+.project dialog.compare{max-width:min(880px,92vw)}
+.variant #variantBar{background:#fff9ed;border-color:#f3e3ca}
+.variant #restore{color:#844008;border-color:#ebca97}
+.variant #restore:hover{background:#fff1d8}
+.variant #photo:after,#referenceLabel{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);border-radius:6px;color:white;background:#573817df;font-size:12px;padding:2px 6px;white-space:nowrap;pointer-events:none}
+.variant #photo:after{content:'原题图'}
+.project .condition-tag{font-size:16px;vertical-align:middle}
+.project #conditionNow{font-size:18px}
+.project .condition-tools button{min-height:37px;font-size:15px}
+@container (max-width:570px){
+  #variantBar{flex-wrap:wrap;padding:6px 10px;gap:5px}
+  .condition-summary{flex-basis:100%}
+  .condition-tools{width:100%}
+  .condition-tools button,.project .condition-tools button{flex:1;font-size:13px;min-height:30px;padding:0 4px}
+  .fractions{gap:14px;padding:10px 5%}
+  .frac-result{font-size:21px}
+}
+@container (max-width:395px){
+  #sceneHelp span{display:none}
+  .condition-tools svg,.visual .bar-title svg{display:none}
+  .visual .bar{gap:2px;padding:0 9px}
+  .visual #tabs{margin-left:4px}
+  .visual #tabs button{padding:0 5px;min-width:35px}
+  .visual #draw{font-size:13px;padding:4px}
+  .visual .bar-title{font-size:14px}
+  .fractions{gap:10px}
+}
+.base-question{color:#56617a;font-size:14px;line-height:1.9;overflow-wrap:anywhere}
+.base-question b{margin-right:4px}
+.condition-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px}
+#conditionForm input,#conditionForm select{padding:9px;min-width:0;font-size:16px;font-variant-numeric:tabular-nums}
+#conditionForm input:focus-visible,#conditionForm select:focus-visible{box-shadow:0 0 0 3px #eceaff}
+#conditionForm fieldset{display:flex;gap:10px;border:0;margin:16px 0 0;padding:0}
+#conditionForm legend{font-size:14px;font-weight:570}
+#conditionForm fieldset label{display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:5px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);font-size:14px}
+#conditionForm fieldset label:has(input:checked){color:#4137ac;background:#f5f4ff;border-color:#9891df}
+#conditionForm input[type=radio]{width:16px;height:16px;margin:0;accent-color:var(--main)}
+.expression-input{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;margin:16px 0 10px;font:22px/1.5 Georgia,serif}
+#conditionForm .expression-input input{width:76px;text-align:center;margin:0}
+.fraction-input{padding:0 5px}
+.fraction-input:before{content:"";display:block;height:2px;background:#544d8f;margin:4px 0;order:1}
+.fraction-input{display:flex;flex-direction:column}
+.fraction-input input+input{order:2}
+.variant-preview{border-radius:10px;background:#f4f3ff;padding:12px 15px;margin:16px 0 9px;color:#4035a2;line-height:1.9;overflow:auto}
+.variant-preview b{display:block;font-size:13px;margin-bottom:4px}
+#variantNote{margin:3px 0 0;color:#665ca7}
+#variantNote:empty{display:none}
+@media(max-width:390px){
+  .condition-grid{gap:6px;grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
+  #conditionForm fieldset{gap:4px}
+  #conditionForm fieldset label{padding:6px;font-size:13px}
 }

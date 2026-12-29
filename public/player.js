@@ -83,6 +83,18 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
     get state(){return state},
     start(items){queue=items;index=0;begin()},
     stop,
+    // Keep a bookmark, never a live clip/request. Returning to the original
+    // question must not make a sound until the teacher explicitly continues.
+    park(){
+      const items=queue,position=index,previous=state
+      stop()
+      if(!['waiting','playing','paused','preparing'].includes(previous))return null
+      return ()=>{
+        stop()
+        queue=items;index=position
+        emit(previous==='waiting'?'waiting':'paused')
+      }
+    },
     pause(){
       if(!task||!['playing','preparing'].includes(state))return
       task.paused=true
@@ -91,7 +103,8 @@ export function createPlayer({sources,onState,onStart=()=>{}}){
     },
     resume(){
       if(state==='waiting')return advance()
-      if(state!=='paused'||!task)return
+      if(state!=='paused')return
+      if(!task)return begin()
       task.paused=false
       emit(task.started?'playing':'preparing')
       task.clip?.resume()

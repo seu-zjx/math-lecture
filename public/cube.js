@@ -33,16 +33,20 @@ function button(action,name,iconOnly=false) {
     ${iconOnly?'':name}</button>`;
 }
 
-export function mountCube(el,visual,step=0){
-  const from=visual.from, to=visual.to, foot=from[0];
-  const edge=Number(visual.edge);
-  if(!/^[ABCD]1$/.test(from)||!/^[ABCD]$/.test(to)||foot===to||!(edge>0&&Number.isFinite(edge))){
-    throw new Error('请检查正方体顶点和棱长。');
+export function mountCube(el,visual,step=0,onChange){
+  let from,to,foot,edge,dx,dy,length,direction,initial;
+  function configure(next){
+    if(!/^[ABCD]1$/.test(next.from)||!/^[ABCD]$/.test(next.to)||next.from[0]===next.to||!(+next.edge>0&&Number.isFinite(+next.edge))){
+      throw new Error('请检查正方体顶点和棱长。');
+    }
+    from=next.from;to=next.to;foot=from[0];
+    edge=next.symbolic?'a':Number(next.edge);
+    dx=vertices[to][0]-vertices[foot][0];dy=vertices[to][1]-vertices[foot][1];
+    length=Math.hypot(dx,dy);
+    direction=Math.atan2(dy,dx);
+    initial=direction-(length>1 ? .335 : .56);
   }
-  const dx=vertices[to][0]-vertices[foot][0],dy=vertices[to][1]-vertices[foot][1];
-  const length=Math.hypot(dx,dy);
-  const direction=Math.atan2(dy,dx);
-  const initial=direction-(length>1 ? .335 : .56);
+  configure(visual);
   const panel=document.createElement('div');
   panel.className='lecture-cube';
   panel.innerHTML=`
@@ -50,6 +54,8 @@ export function mountCube(el,visual,step=0){
     .lecture-cube {display:flex;flex-direction:column;align-items:center;width:100%;height:100%;min-width:0;overflow:hidden}
     .lecture-cube .cube-scene{width:100%;height:0;flex:1;min-height:0;display:block;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline-offset:-3px}
     .lecture-cube .cube-scene:active{cursor:grabbing}
+    .lecture-cube [data-vertex]{cursor:pointer}
+    .lecture-cube [data-vertex]:hover text{fill:#b54807}
     .lecture-cube .cube-keys{display:flex;flex:none;max-width:100%;flex-wrap:wrap;justify-content:center;gap:7px;align-items:center;padding:3px 0 12px}
     .lecture-cube .cube-keys button{margin:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#48516b;background:#fffffff5;border:1px solid #dce1ed;box-shadow:0 1px 3px #1d204708;border-radius:9px;height:34px;min-width:34px;padding:0 9px;cursor:pointer;font:500 13px/1.1 system-ui,sans-serif;transition:background .16s,border-color .16s}
     .lecture-cube .cube-keys button:hover,.lecture-cube .cube-keys button[aria-pressed=true]{color:#5145cd;background:#f1f0ff;border-color:#b5adec}
@@ -91,7 +97,9 @@ export function mountCube(el,visual,step=0){
     const area=(pts,fill,alpha)=>`<polygon points="${svgPoints(pts)}" fill="${fill}" opacity="${alpha}"/>`;
     const path=(pts,c,width)=>`<polyline fill="none" points="${svgPoints(pts)}" stroke="${c}" stroke-width="${width}"/>`;
     const weight=clamp(size/12,1.4,2.5);
-    const selected=step>=1||flat;
+    // The camera can stay front-on across variants. Only the lesson timeline
+    // (not that camera setting) is allowed to reveal the construction.
+    const selected=step>=1;
     const projection=selected&&cue!=='show_perpendicular';
     const sides=visible.map(n=>points[n]);
     const segments=flat?[]:lines.map(([a,b])=>[points[a],points[b]]);
@@ -160,13 +168,16 @@ export function mountCube(el,visual,step=0){
       const p=points[n],hot=tri.includes(n);
       const hidden=!flat&&!lines.some(([a,b])=>(a===n||b===n)&&front(a,b));
       const color=n===to||n===from?'#c25110':n===foot&&selected?green:hidden?'#79829a':'#393475';
+      const selectable=onChange&&!flat&&n[0]!==foot&&n[0]!==to;
+      if(selectable)parts.push('<g data-vertex="'+n+'"><title>将'+(n.length===2?'上端点':'底面端点')+'换成 '+n.replace('1','₁')+'</title><circle cx="'+p[0]+'" cy="'+p[1]+'" r="11" fill="transparent"/>');
       parts.push(`<circle cx="${p[0]}" cy="${p[1]}" r="${hot?4.1:3}" fill="${n===to||n===from?orange:n===foot&&selected?green:hidden?'#a7b3ca':indigo}" stroke="white" stroke-width="1.25"/>`);
       const dir=Math.atan2(p[1]-h/2,p[0]-w/2);
       const [x,y]=labelSpot(p,dir,size*.92,n.length>1?size*.57:size*.4);
       parts.push(`<text x="${x}" y="${y}" text-anchor="middle" dy=".32em" font-size="${size}" fill="${color}" stroke="#fff" stroke-width="3.5" paint-order="stroke" font-style="italic">${n[0]}${n.length>1?'<tspan font-size="66%" dy=".26em" font-style="normal">1</tspan>':''}</text>`);
+      if(selectable)parts.push('</g>');
     }
     if(step>=3){
-      const lengthLabels=[[base,top,edge,indigo],[base,end,length===1?edge:(edge===1?'':edge)+'√2',green]];
+      const lengthLabels=[[base,top,edge,indigo],[base,end,length===1?edge:edge==='a'?'√2a':(edge===1?'':edge)+'√2',green]];
       for(const [a,b,l,clr] of lengthLabels){
         const p=between(a,b,.5),away=b===top?end:top;
         const angle=Math.atan2(p[1]-away[1],p[0]-away[0]);
@@ -192,13 +203,21 @@ export function mountCube(el,visual,step=0){
   function reset(){yaw=initial;pitch=.412;scale=1;flat=false;draw()}
   on(svg,'pointerdown',e=>{
     if(e.button!==0||drag)return;
-    drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+    drag={x:e.clientX,y:e.clientY,id:e.pointerId,vertex:e.target.closest('[data-vertex]')?.dataset.vertex};
     svg.setPointerCapture(e.pointerId);
   });
   on(svg,'pointermove',e=>{
     if(!drag||drag.id!==e.pointerId)return;
     const x=e.clientX,y=e.clientY;
+    if(drag.vertex&&Math.hypot(x-drag.x,y-drag.y)<5)return;
+    drag.vertex=null;
     orbit((x-drag.x)*.011,(y-drag.y)*.009);drag.x=x;drag.y=y;
+  });
+  on(svg,'pointerup',e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const {vertex}=drag;
+    drag=null;
+    if(vertex)onChange(vertex.length===2?0:1,vertex);
   });
   on(svg,'lostpointercapture',()=>{drag=null});
   on(svg,'keydown',e=>{
@@ -216,6 +235,14 @@ export function mountCube(el,visual,step=0){
   const observer=new ResizeObserver(draw);observer.observe(svg);
   render();
   return {
+    setConditions(next){
+      configure(next);
+      // Stay in the teacher's chosen view, including a front-on triangle.
+      if(flat)yaw=direction;
+      draw();
+    },
+    view(){return {yaw,pitch,scale,flat}},
+    restoreView(view){({yaw,pitch,scale,flat}=view);draw()},
     setStep(next,action=''){step=next;cue=action;draw()},
     destroy(){ended=true;cancelAnimationFrame(frame);observer.disconnect();listener.abort();panel.remove()}
   };

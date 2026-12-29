@@ -7,11 +7,11 @@ const cueNames={show_perpendicular:'作垂线',show_projection:'画射影',show_
   show_coefficient:'看系数',show_curve:'显示曲线',show_wholes:'看整体',show_parts:'等分纸带'}
 const units=n=>n<1024*1024?Math.ceil(n/1024)+' KB':(n/1024/1024).toFixed(1)+' MB'
 
-export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,settings,save,refresh}){
+export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,settings,save,refresh,markEdited,variant}){
   // A background key check may finish while the teacher is reading the estimate.
   // Never change a local rehearsal into a paid one behind the open dialog.
   const allowCloud=settings().useCloud&&settings().health==='ready'
-  modal('语音备课',`<div class="segment prepTabs">
+  modal(variant?'语音备课 · 变式':'语音备课',`<div class="segment prepTabs">
     <button id="scriptTab" class="on">逐句试听</button>
     <button id="offlineTab">全题离线</button>
   </div>
@@ -116,13 +116,14 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
     const issue=parts.findIndex(item=>readingFor(item).warning)
     if(issue>=0)return error('第 '+(issue+1)+' 句：'+readingFor(parts[issue]).warning)
     const s=lesson.steps[current]
+    if(dirty||s.needsReview)markEdited()
     s.segments=parts
     delete s.needsReview
     dirty=false
     $('scriptStep').disabled=$('offlineTab').disabled=$('resplit').disabled=false
     failures.clear()
     edit()
-    say('本步已确认。点击「保存本题」可留到下次使用。')
+    say('本步已确认。点击「'+(variant?'保存变式':'保存本题')+'」可留到下次使用。')
     refresh()
   }
 
@@ -138,7 +139,7 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
     $('offlineDetails').textContent=source+' 已占用 '+units(bytes)+'。'+(target?.api==='voice'?'合成将向 DeepSeek 发送缺少的朗读稿，可能产生费用。':'')+
       (review?' 有 '+review+' 段未核对，请先在「逐句试听」中确认。':'')
     $('prepare').disabled=!job&&(!jobs.size||review>0)
-    $('prepare').textContent=job?'停止准备':'保存本题并准备'
+    $('prepare').textContent=job?'停止准备':variant?'保存变式并准备':'保存本题并准备'
     $('clearClips').disabled=!!job||!files.size
     $('scriptTab').disabled=!!job
     $('failedClips').replaceChildren()
