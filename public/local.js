@@ -1,7 +1,11 @@
 // A small, closed set of lesson templates for offline practice. Unrecognised
 // conditions are left to the teacher rather than silently dropping assumptions.
 const step = (title,hint,body,formula,speech=body) => ({title,hint,body,formula,speech})
-const plain = s => s.normalize('NFKC').replace(/[\s$。？?！!、,，;；：:]/gu,'')
+function timeline(step,...segments){
+  step.speech=segments.map(s=>s.text).join('')
+  step.segments=segments
+}
+const plain = s => s.replace(/²/g,'^2').normalize('NFKC').replace(/[\s$。？?！!、,，;；：:]/gu,'')
   .replace(/[﹣−–—]/g,'-').replace(/[′’]/g,"'").replace(/\\(?:left|right)/g,'')
   .replace(/\\(?:d|t)?frac\{(-?\d+)\}\{(\d+)\}/g,'$1/$2')
   .replace(/\\(?:times|cdot)/g,'×').replace(/\\div/g,'÷').replace(/\\(?:quad|,|;)/g,'')
@@ -20,7 +24,7 @@ function radical(q){
   for(let i=2;i*i<=q;i++)while(q%(i*i)===0){k*=i;q/=i*i}
   return [k,q]
 }
-function speakPoint(x){return x.replace('1','一')}
+function speakPoint(x){return x.replace('1',' 一')}
 function solveCube(raw){
   const s=raw.toUpperCase().replace(/(?:_|\^)?(?:\{1\}|1|')/g,(m,i,str)=>/[ABCD]$/.test(str.slice(0,i))?'1':m)
     .replace(/[‐‑~]/g,'-').replace(/\\(?:LINE|OVERLINE)\{([A-D1]+)\}/g,'$1')
@@ -44,17 +48,24 @@ function solveCube(raw){
   const mode=s.includes('正弦')?'sin':s.includes('余弦')?'cos':'tan'
   const asked=mode==='sin'?'正弦':mode==='cos'?'余弦':'正切'
   const value=diag?({sin:'\\frac{\\sqrt{3}}{3}',cos:'\\frac{\\sqrt{6}}{3}',tan:'\\frac{\\sqrt{2}}{2}'})[mode]:mode==='tan'?'1':'\\frac{\\sqrt{2}}{2}'
-  const v=diag?({sin:'三分之根号三',cos:'三分之根号六',tan:'二分之根号二'})[mode]:mode==='tan'?'一':'二分之根号二'
+  const v=diag?({sin:'根号三除以三',cos:'根号六除以三',tan:'根号二除以二'})[mode]:mode==='tan'?'一':'根号二除以二'
   const ratio={sin:label+foot+'}{'+slant,cos:side+'}{'+slant,tan:label+foot+'}{'+side}[mode]
   const needsAngle=!/(?:正弦|余弦|正切)/.test(s)
   const introText=meta[1]||meta[2]?'题中给出的棱长为 '+edge+'，记作 a。':'设正方体的棱长为 a，计算角度时这个长度会约去。'
   const steps=[
     step('找出斜线和底面','这条线的哪个端点落在底面上？',introText+'斜线与底面的交点是 '+to+'。',slant+'\\cap\\text{平面 }ABCD=\\{'+to+'\\}',introText+'请找到高亮的斜线。它在底面上的端点是'+to+'。'),
-    step('画出底面上的射影','从上方顶点向底面作垂线，垂足在哪里？','侧棱垂直于底面，垂足为 '+foot+'。把垂足与 '+to+' 连起来，就得到斜线的射影。',label+foot+'\\perp\\text{平面 }ABCD,\\quad '+side+'\\perp '+label+foot,'从'+word+'向下看，垂足是'+foot+'。连接'+foot+'和'+to+'，这就是斜线在底面上的射影。'),
-    step('锁定所求角','所求角的顶点应该选哪一点？','斜线与它的射影在 '+to+' 点相交，二者所夹的锐角就是所求角。切换到正视图观察这个直角三角形。','\\theta='+ang,'把直角三角形转到正面。所求角的顶点是'+to+'，两条边分别指向'+word+'和'+foot+'。'),
+    step('画出底面上的射影','所求角的顶点在哪里？','侧棱垂直于底面，垂足为 '+foot+'。把垂足与 '+to+' 连起来，就得到斜线的射影。',label+foot+'\\perp\\text{平面 }ABCD,\\quad '+side+'\\perp '+label+foot),
+    step('锁定所求角','所求角的两条边各指向哪一点？','斜线与它的射影在 '+to+' 点相交，二者所夹的锐角就是所求角。切换到正视图观察这个直角三角形。','\\theta='+ang),
     step('算出三条边','射影是正方形的边还是对角线？',diag?'射影是底面对角线。先用勾股定理求射影长，再求斜线长。':'射影是底面的一条边，和侧棱等长。用勾股定理求斜线长。',label+foot+'=a,\\quad '+side+'='+(diag?ln:'')+'a,\\quad '+slant+'='+norm+'a',diag?'底面对角线长为根号二乘以棱长。把两条直角边的平方相加再开方，斜线长为根号三乘以棱长。':'两条直角边等长，所以斜边长是棱长的根号二倍。'),
-    step('代入边长比','怎样从直角三角形的边长找到这个角？',({sin:'正弦等于对边除以斜边。',cos:'余弦等于邻边除以斜边。',tan:'正切等于对边除以邻边。'})[mode]+'分子和分母都有相同的长度因子，可以约掉。','\\'+mode+'\\theta=\\frac{'+ratio+'}='+value,'将边长代入'+asked+'的定义，约掉共同的棱长，得到'+asked+'值为'+v+'。')
+    step('代入边长比','怎样从直角三角形的边长找到这个角？',({sin:'正弦等于对边除以斜边。',cos:'余弦等于邻边除以斜边。',tan:'正切等于对边除以邻边。'})[mode]+'分子和分母都有相同的长度因子，可以约掉。','\\'+mode+'\\theta=\\frac{'+ratio+'}='+value,'将边长代入'+asked+'的定义，约掉共同的棱长。所求角的'+asked+'值是'+v+'。')
   ]
+  timeline(steps[1],
+    {text:'从 '+word+' 向底面作垂线，垂足是 '+foot+'。',onStart:'show_perpendicular'},
+    {text:'连接 '+foot+' 和 '+to+'，这就是斜线在底面上的射影。',onStart:'show_projection'},
+    {text:'请想一想，所求角的顶点在哪里？',waitForTeacher:true})
+  timeline(steps[2],
+    {text:'所求角的顶点是 '+to+'，两条边分别指向 '+word+' 和 '+foot+'。',onStart:'show_angle'},
+    {text:'转到正面看看，这个角在直角三角形的哪个位置。'})
   if(needsAngle)steps.push(step('确定角度','结果与刚才观察到的大小一致吗？',diag?'对边比邻边短，所以角度应小于 45°。保留精确表达式，或计算近似值。':'两条直角边相等，这个等腰直角三角形的两个锐角都是 45°。',diag?'\\theta=\\arctan\\frac{\\sqrt{2}}{2}\\approx35.26^\\circ':'\\theta=45^\\circ',diag?'这个角的正切值小于一，所以小于四十五度。用计算器反查，约为三十五点二六度。':'直角三角形的两个锐角相等，所求角是四十五度。'))
   return {title:'正方体中的线面角',steps,visual:{type:'cube',edge,from,to,plane:'ABCD'}}
 }
@@ -62,7 +73,7 @@ function solveCube(raw){
 // Convert a small polynomial to (A*x²+B*x+C)/D, keeping rational
 // arithmetic throughout the derivation so that zero discriminants stay zero.
 function coefficients(poly){
-  const monomial=/([+-]?)((?:\d+(?:\.\d+)?|\.\d+)(?:\/\d+)?)?(\*?x(?:\^?2)?)?/gy
+  const monomial=/([+-]?)((?:\d+(?:\.\d+)?|\.\d+)(?:\/\d+)?)?(\*?x(?:\^2)?)?/gy
   const numbers=[0,0,0]
   let scale=1, pos=0
   while(pos<poly.length){
@@ -133,10 +144,15 @@ function solveFunction(raw) {
   const vertex=polynomial(a,0,0,d).replace('x^2',square)+(y==='0'?'':y.startsWith('-')?y:'+'+y)
   const dir=a>0?'上':'下',name=a>0?'最小值':'最大值'
   steps.push(
-    step('观察开口与截距','二次项系数的正负决定什么？','二次项系数'+(a>0?'大':'小')+'于零，抛物线开口向'+dir+'。令横坐标为零，可得纵轴上的交点。','y='+exprTex+'\\quad (0,'+frac(c,d)+')','抛物线开口向'+dir+'。它与纵轴相交时，纵坐标是'+readFraction(frac(c,d))+'。'),
+    step('观察开口与截距','二次项系数的正负决定什么？','二次项系数'+(a>0?'大':'小')+'于零，抛物线开口向'+dir+'。令横坐标为零，可得纵轴上的交点。','y='+exprTex+'\\quad (0,'+frac(c,d)+')'),
     step('配方找对称轴','怎样把含未知数的两项合成一个完全平方？',b?'提出二次项系数，加上再减去括号内一次项系数一半的平方。整理得到顶点式。':'一次项系数为零，原式已经是顶点式。互为相反数的两个横坐标对应相同的函数值。','y='+vertex+',\\quad \\text{对称轴 } x='+x,'把式子整理成顶点式，平方项内部为零时，横坐标是'+readFraction(x)+'。经过它的竖直线就是对称轴。'),
     step('读出顶点','平方项在什么位置等于零？','平方部分最小为零，在对称轴上得到顶点。','V=\\left('+x+','+y+'\\right)','顶点的横坐标是'+readFraction(x)+'，纵坐标是'+readFraction(y)+'。')
   )
+  timeline(steps[0],
+    {text:'先看二次项系数，它是'+(a>0?'正':'负')+'的。',onStart:'show_coefficient'},
+    {text:'抛物线往哪边开？',waitForTeacher:true},
+    {text:'抛物线开口向'+dir+'。',onStart:'show_curve'},
+    {text:'它与纵轴相交时，纵坐标是'+readFraction(frac(c,d))+'。'})
   if(optimum) {
     const both=req.includes('最值')||req.includes('最大值')&&req.includes('最小值')
     const exists=both||req.includes(name)
@@ -175,6 +191,11 @@ function solveFunction(raw) {
     if(steps.length<5)steps.push(step('把交点转成方程','图像与横轴相交处的纵坐标是多少？',reason,equation+',\\quad \\Delta='+b**2+'-4\\times('+a+')\\times('+c+')='+delta,reason+'计算一次项系数的平方，减去四倍的二次项系数与常数项的积，结果是'+readFraction(String(delta))+'。'))
     steps.push(step(coords?'给出交点坐标':'确定实数零点','从图像与横轴的相对位置可以判断有几个交点？',body+(graph?'配合顶点和对称轴核对抛物线的形状。':''),roots,words))
   }
+  // Reading the vertex is not permission to label the roots. An optional
+  // extremum step may come between them, so don't infer this from step count.
+  steps[1].plotStage='axis'
+  for(const s of steps.slice(2))s.plotStage='vertex'
+  if(solveRoots)steps.at(-1).plotStage='roots'
   return {title:'二次函数的图像与性质',steps,visual}
 }
 function solveFraction(raw){
@@ -195,10 +216,25 @@ function solveFraction(raw){
     step(sum?'通分':divide?'改写成乘法':'分别相乘','每个数在这一步发生了怎样的变化？',sum?'取两个分母的最小公倍数作公分母，分子与分母同时乘相同的数。':divide?'只把第二个分数的分子和分母交换位置，第一个分数保持不变。':'把乘积写在同一条分数线上下，留意可以约分的因数。',sum?mk(left,q)+op+mk(right,q):divide?mk(a,b)+'\\times'+mk(d,c):mk(a+'\\times'+c,b+'\\times'+d),sum?'通分以后，公分母是'+q+'。':'现在可以把分子相乘，再把分母相乘。'),
     step('计算并化简','分子和分母还有没有公共因数？',(sum?'分母不变，只对分子做加减。':'计算两个乘积。')+'检查结果是否已经化到最简。',mk(p,q)+(val===mk(p,q)?'':'='+val),'把结果化到最简，得到'+readFraction(val)+'。')
   ]
-  return {title:'分数的'+word+'法',steps,visual:{type:'none'}}
+  const visual={type:'none'}
+  if(op==='+'&&a&&c&&a<=b&&c<=d&&q<=30){
+    visual.demo='fraction'
+    visual.values=[a,b,c,d]
+    steps[0].hint='两条纸带一样长吗？每份一样大吗？'
+    timeline(steps[0],
+      {text:'先看这两条纸带。',onStart:'show_wholes'},
+      {text:'它们一样长吗？',waitForTeacher:true},
+      {text:'现在把第一条平均分成'+b+'份，把第二条平均分成'+d+'份。',onStart:'show_parts'},
+      {text:b+'分之'+a+'加'+d+'分之'+c+'，要先统一每一份的大小。'})
+    steps[1].speech='接下来，把每条纸带都平均分成'+q+'份。这就是通分。'
+  }
+  return {title:'分数的'+word+'法',steps,visual}
 }
 export function localSolve(text,stage){
   if(typeof text!=='string'||text.length>1200)return null
+  // NFKC turns x², x₂ and x2 into the same string. Only an explicit square
+  // is safe here; a bare digit in OCR must be reviewed by the teacher.
+  if(/[⁰¹³⁴-⁹₀₂-₉]|(?<![ABCD])₁/i.test(text))return null
   const raw=plain(text)
   if(stage==='小学'&&/x|正方体/i.test(raw))return null
   return solveCube(raw)||solveFunction(raw)||solveFraction(raw)

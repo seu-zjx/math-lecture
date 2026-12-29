@@ -71,7 +71,18 @@
    <div class="bar">
     <div class="bar-title"><i data-lucide="book-open-text"></i>分步讲解</div><span class="spacer"></span>
     <button class="light" id="editStep" data-do="editstep"><i data-lucide="square-pen"></i>修改</button>
+    <button class="light" id="rehearse" data-do="rehearse"><i data-lucide="audio-lines"></i>语音备课</button>
     <button class="speak" data-do="voice" id="voice"></button>
+   </div>
+   <div class="voicebar">
+    <select id="voiceMode" aria-label="朗读范围">
+     <option value="step">本步讲解</option>
+     <option value="hint">仅提示</option>
+     <option value="continuous">连续讲解</option>
+    </select>
+    <span id="voiceStatus" role="status"></span>
+    <button class="icon" id="replay" data-do="replay" aria-label="重听本句" title="重听本句" disabled><i data-lucide="rotate-ccw"></i></button>
+    <button class="icon" id="stopVoice" data-do="stopVoice" aria-label="停止讲解" title="停止讲解" disabled><i data-lucide="square"></i></button>
    </div>
    <div id="steps"></div>
    <div class="transport">

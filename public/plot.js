@@ -12,6 +12,7 @@ const style = `
 .ml-plot .mp-knobs label {display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;font-size:13px;font-variant-numeric:tabular-nums}
 .ml-plot .mp-val {display:flex;align-items:center;justify-content:space-between;color:#443ab8;font-weight:600;line-height:20px;overflow-wrap:anywhere}
 .ml-plot .mp-val i {font:italic 18px "Times New Roman",serif;color:#272e49}
+.ml-plot .mp-focus {background:#ffe7b1;border-radius:6px;box-shadow:0 0 0 4px #ffe7b1}
 .ml-plot input[type=range] {margin:0;width:100%;min-width:0;height:20px;padding:0;accent-color:#5145cd;cursor:grab;background:transparent;appearance:none;border:none;box-shadow:none;border-radius:0}
 .ml-plot input[type=range]:active{cursor:grabbing}
 .ml-plot input[type=range]::-webkit-slider-runnable-track {height:4px;border-radius:2px;background:linear-gradient(to right,#6a5fdc var(--pct),#dadfec var(--pct))}
@@ -91,7 +92,7 @@ function interval(value) {
   return [1,2,5,10].find(i=>i*p>=value)*p
 }
 
-function renderGraph(svg, params, stage, viewport) {
+function renderGraph(svg, params, stage, viewport, hideCurve) {
   const {width:w,height:h}=svg.getBoundingClientRect()
   if(w<90 || h<70) return
   const [a,b,c]=params
@@ -147,11 +148,11 @@ function renderGraph(svg, params, stage, viewport) {
   axes.push(label(xx,xy,'x',axis,16,axisText),label(yx,yy,'y',axis,16,axisText))
   taken.push(box(xx,xy,8,9),box(yx,yy,8,9),box(w-6,oy,8,5),box(ox,6,5,6))
   const points=[]
-  if(stage>=1){
+  if(stage!=='curve'){
     if(a) axes.push(line(X(x),3,X(x),h-2,'#e88d30',1.4,'stroke-dasharray="5 5"'))
-    const same=stage>=2&&roots.length===1
-    if(!same) points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+ '('+number(x)+', '+number(y)+')'])
-    if(stage>=2){
+    const same=stage==='roots'&&roots.length===1
+    if(!same&&stage!=='axis') points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+ '('+number(x)+', '+number(y)+')'])
+    if(stage==='roots'){
       if(!roots.length)pin(w/2,0,axis,a?'无实根':c?'无零点':'任意实数都是零点')
       for(const z of roots)points.push([X(z),oy,green,(same&&a?'切点 ':'')+'('+number(z)+', 0)'])
     }
@@ -187,14 +188,15 @@ function renderGraph(svg, params, stage, viewport) {
   const path='M0 '+start+' Q'+(w/2)+' '+control+' '+w+' '+end
   svg.setAttribute('viewBox','0 0 '+w+' '+h)
   svg.innerHTML=grid.join('')+axes.join('')+ticks.join('')+
-    '<path d="'+path+'" fill="none" stroke="'+purple+'" stroke-width="2.8" stroke-linecap="round"/>'+
+    (hideCurve?'':'<path d="'+path+'" fill="none" stroke="'+purple+'" stroke-width="2.8" stroke-linecap="round"/>')+
     badges.join('')+dots.join('')
 }
 
-export function mountPlot(el,visual,step=0){
+export function mountPlot(el,visual,step=0,onVariant=()=>{}){
   const original=['a','b','c'].map(k=>Number(visual[k]) || 0)
   const params=original.slice()
-  let stage=Number(step)||0
+  const defaultStage=n=>n>=2?'roots':n>=1?'vertex':'curve'
+  let stage=defaultStage(step),cue='',variant=false
   const root=document.createElement('div')
   root.className='ml-plot'
   root.innerHTML='<style>'+style+'</style><div class="mp-head"><span class="mp-eq"></span><span class="mp-edit" hidden>变式</span>'+
@@ -221,7 +223,11 @@ export function mountPlot(el,visual,step=0){
     return {input,value:label.querySelector('output')}
   })
   function update(){
-    root.querySelector('.mp-edit').hidden=params.every((v,i)=>v===original[i])
+    const changed=params.some((v,i)=>v!==original[i])
+    if(variant!==changed){variant=changed;onVariant(variant)}
+    const focus=cue==='show_coefficient'&&!variant
+    root.querySelector('.mp-edit').hidden=!variant
+    ranges[0].value.parentElement.classList.toggle('mp-focus',focus)
     root.querySelector('.mp-eq').innerHTML=equation(params)
     ranges.forEach(({input,value},i)=>{
       input.value=params[i]
@@ -238,7 +244,7 @@ export function mountPlot(el,visual,step=0){
     if([x,...roots].some(z=>z<x0+mx||z>x1-mx) || [y,params[2]].some(z=>z<y0+my||z>y1-my)){
       viewport=windowFor(params,width,height)
     }
-    renderGraph(svg,params,stage,viewport)
+    renderGraph(svg,params,stage,viewport,focus||cue==='hide_curve'&&!variant)
   }
   root.querySelector('.mp-reset').onclick=()=>{params.splice(0,3,...original);update()}
   el.replaceChildren(root)
@@ -247,6 +253,6 @@ export function mountPlot(el,visual,step=0){
   update()
   return {
     destroy(){ro.disconnect();root.remove()},
-    setStep(n){stage=Number(n)||0;update()}
+    setStep(n,action='',markers=defaultStage(n)){stage=markers;cue=action;update()}
   }
 }

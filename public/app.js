@@ -2,6 +2,12 @@ import {solveEquation} from './equation.js'
 import {mountCube} from './cube.js'
 import {mountPlot} from './plot.js'
 import {localSolve} from './local.js'
+import {checksHTML,bindChecks} from './diagnostics.js'
+import {createPlayer} from './player.js'
+import {createAudio} from './audio.js'
+import {plan,prepareSteps,segmentsFor,splitSpeech} from './segments.js'
+import {catalog,inventory,providers,pruneClips} from './recordings.js'
+import {openRehearsal} from './rehearsal.js'
 
 const $=id=>document.getElementById(id)
 const out=(id,html)=>{$(id).innerHTML=html}
@@ -22,23 +28,32 @@ const samples=[
 const stageKey='math.level',speedKey='math.speed'
 let level=localStorage.getItem(stageKey)||'高中'
 let engine='empty',apple=false,lesson=null,step=0,mode='',question='',picture='',method='',openEdit=false,busy=false
-let drawing=false,strokes=[],paint='#5146D6',line=null,display=null,tab='scene',lastSpeech=0,audio=null,utter=null,project=false
+let drawing=false,strokes=[],paint='#5146D6',line=null,display=null,tab='scene',project=false
 let rate=Number(localStorage.getItem(speedKey))||1
 let voice=localStorage.getItem('math.voice')||'stella'
 let useCloud=localStorage.getItem('math.tts')!=='device'
 let savedId=null, timer=0, sampleIndex=-1
-const api=async(name,data)=>{
- const res=await fetch('/api/'+name,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Math-Class':'teacher'},body:JSON.stringify(data)})
+let checks=null,nativeVoice=''
+const api=async(name,data,signal)=>{
+ let res
+ try{
+   res=await fetch('/api/'+name,data===undefined?{signal}:{method:'POST',headers:{'Content-Type':'application/json','X-Math-Class':'teacher'},body:JSON.stringify(data),signal})
+ }catch{
+   signal?.throwIfAborted()
+   throw Object.assign(Error('无法连接本机工作台，请检查启动窗口。'),{code:'network'})
+ }
  if(res.ok&&(name==='voice'||name==='native-speech'))return res.blob()
  const json=await res.json()
- if(!res.ok){if(json.health)setEngine(json.health);throw Error(json.error||'请重新打开本地服务。')}
+ signal?.throwIfAborted()
+ if(!res.ok){if(json.health)setEngine(json.health);throw Object.assign(Error(json.error||'请重新打开本地服务。'),{code:json.code})}
  return json
 }
 function setEngine(state){
  engine=state
  flag('linkApi',engine!=='ready')
- $('engine').textContent=({ready:'DeepSeek 已连接',unverified:'验证 DeepSeek 连接',empty:'本机试讲 · 连接 DeepSeek',invalid:'本机试讲 · 更新密钥'})[engine]
+ $('engine').textContent=({ready:'DeepSeek 密钥已验证',unverified:'验证 DeepSeek 连接',empty:'本机试讲 · 连接 DeepSeek',invalid:'本机试讲 · 更新密钥'})[engine]
  $('engine').classList.toggle('ok',engine==='ready')
+ refreshOffline()
 }
 function notice(msg='',action='',title='',info=false){
   const handwrite=msg&&msg.includes('自编板书')
@@ -51,6 +66,9 @@ function toast(s){clearTimeout(timer);flag('toast',true);$('toast').textContent=
 function warn(e){if($('dialog').open){let n=$('dialog').querySelector('.error');if(n){n.textContent=e.message;return}return toast(e.message)}notice(e.message,'settings','检查设置')}
 const dlg=$('dialog')
 function modal(title,html,cl=''){
+ stopVoice()
+ disposeRehearsal?.();disposeRehearsal=null
+ checks?.dispose();checks=null
  dlg.className=cl
  dlg.innerHTML='<div class="dialoghead"><h2>'+esc(title)+'</h2><span class="spacer"></span><button class="icon" data-do="close" aria-label="关闭">'+ico('x')+'</button></div>'+html+'<p class="error" role="alert"></p>'
  if(!dlg.open)dlg.showModal()
@@ -62,29 +80,42 @@ function ask(title,body,yes,callback){
  $('dialog').querySelector('[data-do=confirm]').onclick=()=>{dlg.close();callback()}
 }
 function settings(){
- const status={invalid:'身份验证失败，请粘贴新的 DeepSeek 官方 API Key。',empty:'本机试讲支持分数四则、一元一次和二次方程、一次和二次函数、正方体线面角的部分常见问法。',ready:'DeepSeek 已连接。留空保留原密钥。',unverified:'已在本机设置密钥，可点击重新验证。'}[engine]
+ const status={invalid:'身份验证失败，请粘贴新的 DeepSeek 官方 API Key。',empty:'本机试讲支持分数、方程、函数、正方体线面角的部分常见问法。',ready:'密钥验证通过。各项服务请分别检查。留空保留原密钥。',unverified:'已在本机设置密钥，可点击重新验证。'}[engine]
  modal('工作台设置',`<h3>DeepSeek 连接</h3><p id="keyInfo">${status}</p>
  <label>API Key<input id="secret" autocomplete="off" type="password" spellcheck="false" placeholder="粘贴后验证并保存"></label>
  <p>只保存在本机服务目录，验证成功后生效。在线识别和讲解会把本题发给 DeepSeek，请先裁去学生姓名。<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">获取密钥</a></p>
  <div class="actions"><button class="light" data-do="forget" ${engine==='empty'?'hidden':''}>移除密钥</button><span class="spacer"></span><button class="white" data-do="verify">验证并保存密钥</button></div>
+ ${checksHTML}
  <hr><h3>课堂偏好</h3>
  <div class="line"><label>默认学段<select id="selGrade">${levels.map(x=>'<option '+(x===level?'selected':'')+'>'+x+'</option>').join('')}</select></label>
  <label>语音来源<select id="selTTS"><option value="auto">优先在线语音</option><option value="device" ${useCloud?'':'selected'}>系统语音</option></select></label></div>
  <div class="line"><label>在线音色<select id="selVoice"><option value="stella">海星 · 女声</option><option value="tide" ${voice==='tide'?'selected':''}>暗潮 · 男声</option></select></label>
  <label>播放速度<select id="selRate">${[.75,.9,1,1.15,1.25,1.5].map(x=>'<option value="'+x+'" '+(x===rate?'selected':'')+'>'+x+' 倍速</option>').join('')}</select></label></div>
- <p>语音按当前步骤播放，讲完即停。在线语音不可用时使用系统中文语音。</p>
+ <p>在线讲解会发送本题，在线语音会发送朗读稿，可能产生费用。可在「在线服务检查」中试听所选音色。</p>
  <div class="actions"><button class="primary" data-do="prefs">完成</button></div>`)
+ checks=bindChecks({dialog:dlg,api,setEngine,health:()=>engine})
 }
 async function changeKey(action,btn){
  const clear=action==='forget',key=$('secret').value.trim()
  if(!clear&&!key&&engine==='empty')throw Error('请先粘贴 API Key。')
- $('secret').value='';btn.disabled=true;btn.textContent='正在处理…'
+ const controls=dlg.querySelectorAll('[data-probe], #checkAll, [data-do=verify], [data-do=forget], #secret')
+ for(const c of controls)c.disabled=true
+ $('secret').value='';btn.textContent='正在处理…'
  try{
    const result=await api(clear||key?'key':'check',{key,clear})
-   setEngine(result.health);$('secret').value='';$('keyInfo').textContent=clear?'已移除密钥，正在使用本机试讲。':'验证成功，已连接 DeepSeek。'
+   setEngine(result.health)
+   if(!btn.isConnected)return
+   checks?.reset();audio.clear()
+   $('keyInfo').classList.remove('issue')
+   $('secret').value='';$('keyInfo').textContent=clear?'已移除密钥，正在使用本机试讲。':'密钥验证通过。请展开下方检查，分别验证在线读图、解题和语音。'
    dlg.querySelector('.error').textContent=''
    dlg.querySelector('[data-do=forget]').hidden=clear;notice()
- } finally{btn.disabled=false;btn.textContent=clear?'移除密钥':'验证并保存密钥'}
+ }catch(e){
+   if(!btn.isConnected)return
+   $('keyInfo').classList.add('issue')
+   $('keyInfo').textContent=e.message+(key?' 新密钥未保存。':'')
+   $('keyInfo').scrollIntoView({block:'nearest'})
+ }finally{for(const c of controls)c.disabled=false;btn.textContent=clear?'移除密钥':'验证并保存密钥'}
 }
 const options={throwOnError:false,strict:false,trust:false,maxExpand:240,maxSize:10,output:'html'}
 const math=(s,displayMode=false)=>{try{return katex.renderToString(s,{...options,displayMode})}catch{return esc(s)}}
@@ -128,9 +159,11 @@ function renderQuestion(){
  icons()
 }
 function beginEdit(){
+ stopVoice()
  openEdit=true;renderQuestion();$('question').focus();$('question').setSelectionRange(question.length,question.length)
 }
 function resetLesson(){
+ variant=false;covered=false;catalogTicket++;offlineStatus='';audio.clear()
  stopVoice();setPen(false);lesson=null;display?.destroy();display=null;step=0;mode='';savedId=null;sampleIndex=-1;strokes=[];tab='scene';$('board').classList.remove('expanded');$('scene').replaceChildren();$('sourceImage').removeAttribute('src')
 }
 function newQuestion(){
@@ -139,7 +172,8 @@ function newQuestion(){
 function loadLesson(doc,how,id=null,sample=-1){
  resetLesson();sizeIcon();lesson=doc;mode=how;savedId=id;sampleIndex=sample;openEdit=false;notice()
  if(!lesson.steps.length)throw Error('讲解为空，请重新生成。')
- renderQuestion();updateGrade();buildScene();showStep(0)
+ prepareSteps(lesson,how)
+ renderQuestion();updateGrade();buildScene();showStep(0);refreshOffline()
 }
 function demo(i){
  let [s,_,q]=samples[i];const result=localSolve(q,s)||solveEquation(q,s)
@@ -148,15 +182,21 @@ function demo(i){
 }
 function fractions(root){
  const m=question.normalize('NFKC').replace(/\s|\$|计算|。|[:：]/g,'').replace(/\\frac\{(\d+)\}\{(\d+)\}/g,'$1/$2').match(/^(\d+)\/(\d+)\+(\d+)\/(\d+)$/)
- if(!m)return
- const [a,b,c,d]=m.slice(1).map(Number);if(!a||!b||!c||!d||a>b||c>d||b*d>120)return
+ const values=lesson.visual.values||m?.slice(1).map(Number)
+ if(!values)return
+ const [a,b,c,d]=values
+ if(![a,b,c,d].every(n=>Number.isInteger(n)&&n>=1&&n<=30)||a>b||c>d)return
  let unit=b
  while(unit%d!==0)unit+=b
  if(unit>30)return
  root.className='fractions'
  const strip=(num,den,color)=>'<div class="fraction-row"><span>'+math('\\frac{'+num+'}{'+den+'}')+'</span><div class="strip">'+Array.from({length:den},(_,i)=>'<b style="background:'+(i<num?color:'#ffffff')+'"></b>').join('')+'</div></div>'
  const x=a*unit/b,y=c*unit/d
- display={setStep(n){
+ display={setStep(n,cue){
+  if(cue==='show_wholes'){
+    root.innerHTML='<h3>先比较两个整体</h3><div class="whole"></div><div class="whole"></div>'
+    return
+  }
   const base=strip(n?x:a,n?unit:b,'#8779ff')+strip(n?y:c,n?unit:d,'#39bdad')
   root.innerHTML='<h3>'+(n===0?'把两个整体平均分':n===1?'换成一样大的小份':'把同样大的份合起来')+'</h3>'+base+(n>1?'<div class="frac-result">'+math('\\frac{'+x+'}{'+unit+'}+\\frac{'+y+'}{'+unit+'}=\\frac{'+(x+y)+'}{'+unit+'}')+'</div>':'')
  },destroy(){root.replaceChildren();root.className=''}}
@@ -167,8 +207,12 @@ function buildScene(){
  el.replaceChildren();el.className=''
  const isCube=visual.type==='cube',plot=visual.type==='function'
  if(isCube)display=mountCube(el,visual,step)
- else if(plot)display=mountPlot(el,visual,step)
- else if(mode==='local'||mode==='sample')fractions(el)
+ else if(plot)display=mountPlot(el,visual,step,changed=>{
+   variant=changed
+   if(variant)player.pause()
+   voiceButton()
+ })
+ else if(visual.demo==='fraction'||mode==='local'||mode==='sample'||mode==='saved'&&lesson.title==='分数的加法')fractions(el)
  out('visualTitle',ico(isCube?'box':plot?'chart-spline':display?'panels-top-left':'presentation')+(isCube?'三维演示':plot?'函数图像':display?'分数演示':'课堂板书'))
  flag('sceneHelp',isCube);out('sceneHelp',ico('hand')+'拖动旋转')
  if(picture)$('sourceImage').src=picture
@@ -186,22 +230,38 @@ function setTab(name){
 function renderStep(s){
  return '<div>'+rich(s.body)+'</div>'+(s.formula?'<div class="formula">'+math(s.formula,true)+'</div>':'')
 }
-function showStep(n){
+function openingCue(cue){
+ return cue==='show_wholes'?cue:cue==='show_coefficient'?'hide_curve':cue==='show_perpendicular'?'hide_construction':''
+}
+function showStep(n,item=null){
  if(!lesson||n<0||n>=lesson.steps.length)return
- stopVoice();step=n;setPen(false)
+ if(!item)stopVoice()
+ const hint=item?item.hint:$('voiceMode').value==='hint'
+ const opening=hint||project&&!item?plan(lesson,n)[0]:null
+ const cue=item?.cue||openingCue(opening?.cue)
+ const hold=item?item.holdBoard:project&&opening?.holdBoard
+ covered=!!hint||!!hold||['show_wholes','hide_curve','show_coefficient','hide_construction','show_perpendicular'].includes(cue)
+ const keepPen=item&&n===step&&drawing
+ step=n;setPen(keepPen||false)
  const steps=lesson.steps
  let old=$('steps').scrollTop
  out('steps',steps.map((s,i)=>{
  const active=i===step,done=i<step
- return '<section class="step '+(active?'active':done?'done':'')+'"><button class="stephead" data-step="'+i+'" aria-expanded="'+active+'"><span class="num">'+(done?ico('check'):i+1)+'</span><span>'+rich(project&&i>n?'第 '+(i+1)+' 步':s.title)+'</span>'+ico(active?'chevron-up':'chevron-down')+'</button>'+(active?'<div class="stepbody">'+renderStep(s)+(s.hint?'<div class="hint">'+ico('lightbulb')+'<span>'+rich(s.hint)+'</span></div>':'')+'</div>':'')+'</section>'
+ const title=project&&i>n||active&&(hint||hold)?'第 '+(i+1)+' 步':s.title
+ const prompt=hint?s.hint:hold&&item?.waitForTeacher?item.text:cue==='show_wholes'?'这两条纸带一样长吗？':['hide_construction','show_perpendicular'].includes(cue)?'垂足在哪里？':s.hint
+ const body=active&&!covered?renderStep(s):''
+ const question=prompt?'<div class="hint">'+ico('lightbulb')+'<span>'+rich(prompt)+'</span></div>':''
+ const reveal=covered?'<button class="speak reveal" data-do="reveal">显示本步板书</button>':''
+ return '<section class="step '+(active?'active':done?'done':'')+'"><button class="stephead" data-step="'+i+'" aria-expanded="'+active+'"><span class="num">'+(done?ico('check'):i+1)+'</span><span>'+rich(title)+'</span>'+ico(active?'chevron-up':'chevron-down')+'</button>'+(active?'<div class="stepbody">'+body+question+reveal+'</div>':'')+'</section>'
  }).join(''))
  $('steps').scrollTop=old
  const target=$('steps').querySelector('.active')
  const top=target.getBoundingClientRect().top-$('steps').getBoundingClientRect().top
  if(top<0||top+target.offsetHeight>$('steps').clientHeight)$('steps').scrollTop+=top-6
- display?.setStep(n)
+ const shown=hint||hold||cue==='hide_construction'?Math.max(0,n-1):n
+ display?.setStep(shown,cue,steps[shown].plotStage)
  if(!display){
-   out('scene','<div class="blackboard">'+steps.slice(0,n+1).map((s,i)=>'<section><h3>'+(i+1)+'. '+rich(s.title)+'</h3>'+renderStep(s)+'</section>').join('')+'</div>')
+   out('scene','<div class="blackboard">'+steps.slice(0,covered?n:n+1).map((s,i)=>'<section><h3>'+(i+1)+'. '+rich(s.title)+'</h3>'+renderStep(s)+'</section>').join('')+(covered?'<h3>'+rich(steps[n].hint||'请先思考')+'</h3>':'')+'</div>')
    const bb=$('scene').firstElementChild;bb.scrollTop=bb.scrollHeight
  }
  $('prev').disabled=n===0
@@ -263,6 +323,9 @@ function handleFallback(reason){
 }
 async function generate(){
  if(busy||!question.trim())return
+ if(/二次函数|抛物线/.test(question)&&/x2(?!\d)/i.test(question)){
+   beginEdit();return notice('请核对 x2：如果是平方，请改成 x² 或 x^2；如果是下标，请写 x_2。')
+ }
  openEdit=false;stopVoice();notice()
  const sample=samples.findIndex(s=>s[0]===level&&s[2]===question)
  if(sample>=0&&!method&&!picture){demo(sample);toast('已重新载入示例讲解');return}
@@ -272,7 +335,7 @@ async function generate(){
   const result=await api('solve',{text:question,image:picture||undefined,stage:level,method})
   setEngine('ready');loadLesson(result,'online');toast('已生成讲解，请先核对板书和图形')
  }catch(e){
-   if(engine==='invalid'||e.message.includes('网络')||e.message.includes('连接 DeepSeek')||e.message.includes('账户余额'))handleFallback(e.message)
+   if(['auth','missing','network','balance','permission','timeout','rate_limit','upstream'].includes(e.code))handleFallback(e.message)
    else notice(e.message,'settings','检查设置')
  }finally{spin()}
 }
@@ -297,54 +360,73 @@ function createManual(){
  })
  dlg.close();loadLesson({steps,title:'自编板书',visual:{type:'none'}},'manual')
 }
-let audioToken=0,blobUrl=''
+const voiceSettings=()=>({rate,voice,useCloud,nativeVoice,health:engine,lessonId:savedId})
+const audio=createAudio({api,settings:voiceSettings,notify:toast})
+const player=createPlayer({
+ sources:audio.sources,
+ onState(snapshot){voiceState=snapshot;voiceButton()},
+ onStart(item){
+   if(step!==item.step||item.cue||item.hint||item.holdBoard||item.revealBoard||covered&&item.at===0)showStep(item.step,item)
+ }
+})
+let voiceState={state:'idle'},offlineStatus='',variant=false,covered=false,disposeRehearsal=null
 function voiceButton(){
- out('voice',audio?ico('square')+'停止播放':ico('volume-2')+'语音讲解')
- $('voice').setAttribute('aria-pressed',!!audio)
+ const {state,item,source,message}=voiceState
+ const running=['preparing','playing'].includes(state),hold=['paused','waiting'].includes(state)
+ const action=running?['pause','暂停']:hold?['play','继续']:state==='failed'?['rotate-ccw','重试']:['volume-2','语音讲解']
+ out('voice',ico(action[0])+action[1])
+ $('voice').disabled=variant
+ $('voice').setAttribute('aria-pressed',String(running))
+ $('replay').disabled=variant||!item
+ $('stopVoice').disabled=state==='idle'
+ const sourceName=providers(voiceSettings()).find(p=>p.available)?.label||'浏览器朗读'
+ const position=item?' · '+(item.at+1)+'/'+item.total+' 句':''
+ const label={
+   idle:offlineStatus||sourceName,preparing:'准备中 · '+source,playing:source+position,
+   paused:'已暂停'+position,waiting:'等待学生回答 · 点继续',failed:message,ended:'本次讲解结束'
+ }[state]
+ const status=$('voiceStatus')
+ status.dataset.state=variant?'paused':state
+ status.textContent=status.title=variant?'变式中 · 恢复原题后再讲':label
  icons()
 }
-function stopVoice(){
- audioToken++
- if(audio instanceof Audio)audio.pause()
- if(utter)window.speechSynthesis?.cancel()
- if(blobUrl)URL.revokeObjectURL(blobUrl)
- blobUrl='';audio=null;utter=null;voiceButton()
+let catalogTicket=0
+async function refreshOffline(){
+ const ticket=++catalogTicket
+ offlineStatus=''
+ voiceButton()
+ if(!savedId||!lesson)return
+ try{
+   const files=await catalog(savedId)
+   if(ticket!==catalogTicket)return
+   const {ready,total}=inventory(plan(lesson,0,'continuous'),providers(voiceSettings()),files)
+   if(files.size)offlineStatus=(ready===total?'离线已就绪':'已离线')+' · '+ready+'/'+total+' 段'
+   voiceButton()
+ }catch{ /* Offline storage is optional for live classroom playback. */ }
 }
-const audioStore=new Map()
-function speakDevice(speech,ticket){
- if(!window.speechSynthesis){stopVoice();return toast('当前浏览器无法朗读，请使用 Chrome 或 Safari 试讲。')}
- window.speechSynthesis.cancel()
- const u=utter=new SpeechSynthesisUtterance(speech)
- u.lang='zh-CN';u.rate=rate
- const chinese=window.speechSynthesis.getVoices().filter(v=>/^zh[-_](CN|Hans)/i.test(v.lang)&&v.localService)
- if(chinese.length)u.voice=chinese[0]
- u.onend=()=>{if(audioToken===ticket)stopVoice()}
- u.onerror=()=>{if(audioToken===ticket){stopVoice();toast('系统语音不可用，请检查本机中文语音。')}}
- window.speechSynthesis.speak(u)
-}
-async function speak(){
- if(audio)return stopVoice()
- const ticket=++audioToken
- const script=lesson.steps[step].speech
- audio=true;voiceButton()
- const sources=useCloud&&engine==='ready'?['voice']:[]
- if(apple)sources.push('native-speech')
- for(const source of sources){
-   try{
-    const id=source+voice+script
-    const blob=audioStore.get(id)||await api(source,{text:script,voice})
-    if(audioToken!==ticket)return
-    if(audioStore.size>18)audioStore.delete(audioStore.keys().next().value)
-    audioStore.set(id,blob)
-    blobUrl=URL.createObjectURL(blob)
-    const v=audio=new Audio(blobUrl);v.playbackRate=rate
-    v.onended=()=>{if(audioToken===ticket)stopVoice()}
-    v.onerror=()=>{if(audioToken===ticket)stopVoice()}
-    await v.play();return
-   }catch{if(audioToken!==ticket)return;if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl='';if(source==='voice')toast('使用系统中文语音继续讲解。')}
+function stopVoice(){player.stop()}
+function speak(){
+ if(!lesson||variant)return
+ if(['preparing','playing'].includes(player.state))return player.pause()
+ if(player.state==='waiting'&&!voiceState.hasNext){
+   player.resume()
+   if(covered)return showStep(step,{reveal:true})
+   if(step+1<lesson.steps.length)return showStep(step+1)
+   return
  }
- speakDevice(script,ticket)
+ if(['waiting','paused'].includes(player.state))return player.resume()
+ if(player.state==='failed')return player.replay()
+ const queue=plan(lesson,step,$('voiceMode').value)
+ const first=queue[0]
+ const cue=openingCue(first?.cue)
+ if(first?.hint||first?.holdBoard||cue)showStep(step,{...first,cue})
+ player.start(queue)
 }
+function rehearse(){
+ const index=player.state==='failed'?voiceState.item.step:step
+ disposeRehearsal=openRehearsal({dialog:dlg,modal,lesson,step:index,esc,renderStep,audio,settings:voiceSettings,save,refresh:refreshOffline})
+}
+$('voiceMode').onchange=()=>showStep(step)
 function refreshInk(){
  const can=$('ink')
  if(!can||!lesson||!can.clientWidth)return
@@ -407,13 +489,22 @@ async function record(action,row){
    tx.onabort=()=>reject(Error('题库保存失败，请检查浏览器可用空间。'))
  })}finally{db.close()}
 }
-async function save(){
- const id=savedId||crypto.randomUUID()
- await record('put',{id,question,picture,method,lesson,level,strokes,updated:Date.now()});savedId=id
- toast('已保存到本机题库')
+async function save(announce=true){
+ const doc=lesson,id=savedId||crypto.randomUUID()
+ const row=structuredClone({id,question,picture,method,lesson,level,strokes,updated:Date.now()})
+ await record('put',row)
+ const keep=new Set(plan(row.lesson,0,'continuous').filter(x=>!x.warning).map(x=>x.text))
+ let cleanup=true
+ try{await pruneClips(id,keep)}catch{cleanup=false}
+ if(lesson===doc){
+   savedId=id;refreshOffline()
+   if(announce)toast(cleanup?'已保存到本机题库':'讲稿已保存，但旧音频清理失败。')
+ }
+ return id
 }
 let saved=[]
 async function library(){
+ stopVoice()
  saved=(await record('getAll')).sort((a,b)=>b.updated-a.updated)
  modal('我的题库','<p>保存在这台电脑的当前浏览器中，点击题目即可打开。</p>'+(saved.length?saved.map((a,i)=>'<div class="saveditem"><button class="choice" data-load="'+i+'"><strong>'+esc(a.level)+'　'+esc(a.lesson.title)+'</strong><p>'+esc(a.question||'图片题')+'</p><small>'+new Date(a.updated).toLocaleString('zh-CN')+'</small></button><button class="icon" aria-label="删除题目" data-del="'+i+'">'+ico('trash-2')+'</button></div>').join(''):'<p style="padding:34px 0;text-align:center">题库还是空的。点击「保存本题」留住讲解和批注。</p>'))
 }
@@ -437,7 +528,7 @@ const actions={
  prefs(){const value=$('selGrade').value
    rate=Number($('selRate').value);voice=$('selVoice').value;useCloud=$('selTTS').value==='auto'
    localStorage.setItem(speedKey,rate);localStorage.setItem('math.voice',voice);localStorage.setItem('math.tts',useCloud?'auto':'device')
-   stopVoice();dlg.close();changeStage(value);toast('已保存本机偏好')
+   stopVoice();audio.clear();dlg.close();changeStage(value);refreshOffline();toast('已保存本机偏好')
  },
  verify:btn=>changeKey('verify',btn),forget:btn=>changeKey('forget',btn),
  dismiss:()=>notice(),close:()=>dlg.close(),clear:newQuestion,manual,applyManual:createManual,
@@ -446,15 +537,19 @@ const actions={
  draw:()=>setPen(!drawing),undo(){const j=strokes.findLastIndex(x=>x.key===step+tab);if(j>=0)strokes.splice(j,1);refreshInk()},
  wipe(){strokes=strokes.filter(x=>x.key!==step+tab);refreshInk()},
  scene:()=>setTab('scene'),image:()=>setTab('image'),
- expand(){$('board').classList.toggle('expanded');sizeIcon();$('board').scrollIntoView({block:'start'})},
+ expand(){stopVoice();$('board').classList.toggle('expanded');sizeIcon();$('board').scrollIntoView({block:'start'})},
  cast:()=>projectMode(true),exit:()=>projectMode(false),
  async fullscreen(){if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()},
  prev:()=>go(step-1),next:()=>go(step+1),voice:speak,editstep:()=>editStep(step),
+ rehearse,stopVoice,replay:()=>player.replay(),
+ reveal(){stopVoice();showStep(step,{reveal:true})},
  applyStep(){
   if(!bytes('sName')||!bytes('sRead')||!(bytes('sBody')||bytes('sMath')))throw Error('请填写步骤名称、板书和语音讲稿。')
   if(bytes('sMath'))try{katex.renderToString(bytes('sMath'),{...options,throwOnError:true})}catch{throw Error('关键公式无法排版，请核对括号和 LaTeX 命令。')}
-  lesson.steps[step]={title:bytes('sName'),hint:bytes('sHint'),body:bytes('sBody'),formula:bytes('sMath'),speech:bytes('sRead')}
-  dlg.close();showStep(step);toast('已修改本步，请保存本题以便下次使用')
+  const previous=lesson.steps[step],speech=bytes('sRead')
+  const segments=speech===previous.speech?segmentsFor(previous):splitSpeech(speech,segmentsFor(previous))
+  lesson.steps[step]={...previous,title:bytes('sName'),hint:bytes('sHint'),body:bytes('sBody'),formula:bytes('sMath'),speech,segments}
+  dlg.close();showStep(step);refreshOffline();toast('已修改本步，请保存本题以便下次使用')
  },save,library
 }
 document.addEventListener('click',async e=>{
@@ -472,7 +567,13 @@ document.addEventListener('click',async e=>{
   else if(a.col){paint=a.col;setPen(true)}
   else if(a.del){
     const key=saved[+a.del].id
-    ask('删除保存的题目','这份讲解将从本机题库中移除。','删除',async()=>{try{await record('delete',key);if(key===savedId)savedId=null;await library()}catch(err){warn(err)}})
+    ask('删除保存的题目','这份讲解和对应的离线语音将从本机题库中移除。','删除',async()=>{
+      try{
+        await pruneClips(key);await record('delete',key)
+        if(key===savedId){savedId=null;audio.clear();refreshOffline()}
+        await library()
+      }catch(err){warn(err)}
+    })
   }else if(a.load){
     let rec=saved[+a.load]
     dlg.close();level=rec.level;localStorage.setItem(stageKey,level);question=rec.question;picture=rec.picture;method=rec.method
@@ -518,10 +619,15 @@ document.addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(step+(e.key==='ArrowRight'?1:-1))}
 })
 
-document.addEventListener('fullscreenchange',()=>{if(project&&!document.fullscreenElement)toast('已退出全屏，按 Esc 返回备课')})
-window.addEventListener('pagehide',stopVoice)
-dlg.addEventListener('close',()=>{const key=$('secret');if(key)key.value=''})
-dlg.onclose=()=>{if(!dlg.open)dlg.replaceChildren()}
+document.addEventListener('fullscreenchange',()=>{if(project&&!document.fullscreenElement){stopVoice();toast('已退出全屏，按 Esc 返回备课')}})
+window.addEventListener('pagehide',()=>{stopVoice();if(dlg.open)dlg.close();disposeRehearsal?.();checks?.dispose()})
+dlg.onclose=()=>{
+ if(dlg.open)return
+ disposeRehearsal?.();disposeRehearsal=null
+ checks?.dispose();checks=null
+ const key=$('secret');if(key)key.value=''
+ dlg.replaceChildren()
+}
 dlg.addEventListener('click',e=>{if(e.target===dlg){const rect=dlg.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dlg.close()}})
 $('shortcut').textContent=/Mac|iPhone|iPad/i.test(navigator.platform)?'⌘ V':'Ctrl V'
 const initialLevel=localStorage.getItem(stageKey)
@@ -532,6 +638,6 @@ if(!initialLevel) {
  $('grades').title='选择学段，下次打开自动记住'
 }
 api('status').then(async s=>{
- apple=s.apple;setEngine(s.health)
+ apple=s.apple;nativeVoice=s.nativeVoice||'';setEngine(s.health)
  if(s.health==='unverified'&&!busy&&!dlg.open)try{setEngine((await api('check',{})).health)}catch{}
-}).catch(()=>notice('未连接本机服务，请双击「启动数学工作台.command」启动。'))
+}).catch(()=>notice('未连接本机服务，请运行「启动数学工作台」后刷新页面。'))

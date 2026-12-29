@@ -4,3 +4,4 @@ node_modules/
 *.log
 .env*
 test-results/
+数学试讲登记-*.json

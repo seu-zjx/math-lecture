@@ -242,3 +242,89 @@ body.project .wrap{width:96vw}
 .stephead>span:nth-child(2){min-width:0}
 #steps .formula{max-width:100%}
 #scene .blackboard{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.checks{margin-top:16px;border:1px solid var(--border);background:#f8f9fe;border-radius:10px;padding:11px 14px}
+.checks summary{color:#463bbd;cursor:pointer;font-weight:600;font-size:14px}
+.checks p{color:#59667d}
+#checkRows>div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px}
+#checkRows span{color:#657189;overflow-wrap:anywhere}
+#checkRows [data-state=ok] span{color:#087468}
+#checkRows [data-state=busy] span{color:#5146bc}
+#checkRows [data-state=review] span{color:#975416}
+#checkRows [data-state=failed] span{color:#a23923}
+#probeAudio{grid-column:1 / -1;width:100%;height:38px}
+.checks .actions{margin-top:10px}
+#keyInfo.issue{color:#9b3c25}
+
+/* Keep the controls in the same panel in preparation and projection modes. */
+.lesson .bar{gap:6px}
+.voicebar{margin:0 20px 6px;display:flex;align-items:center;gap:6px;min-height:38px;padding:3px 6px;border-radius:10px;background:#f6f7fb}
+.voicebar select{border:1px solid #e1e4ef;border-radius:7px;background:white;padding:4px;color:#4c5573;font-size:13px;cursor:pointer}
+.voicebar .icon{height:30px;width:30px}
+.voicebar .icon:not(:disabled):hover{background:#e6e5fb}
+.voicebar .icon svg{height:16px;width:16px}
+#voiceStatus{font-size:13px;line-height:1.45;flex:1;min-width:0;margin-left:5px;color:#56617a;overflow-wrap:anywhere}
+#voiceStatus[data-state=playing]{color:#087468}
+#voiceStatus[data-state=failed]{color:#9e351f}
+#voiceStatus[data-state=waiting],#voiceStatus[data-state=paused]{color:#94500e;font-weight:600}
+#voice[aria-pressed=true]{background:var(--main);color:white}
+.reveal{margin-top:12px}
+body.project #rehearse{display:none}
+.project .voicebar select,.project #voiceStatus,.project #voice{font-size:16px}
+.project .voicebar .icon{height:38px;width:38px}
+.project .voicebar svg{width:19px;height:19px}
+.project .reveal{font-size:17px;padding:6px 14px}
+@media(max-width:960px){
+  .lesson .bar .light svg{display:none}
+  .voicebar{margin:0 12px 4px;gap:2px}
+  .project .voicebar select,.project #voiceStatus{font-size:14px}
+}
+@media(max-width:480px){
+  .lesson .bar{padding:0 9px;gap:3px}
+  .lesson .bar-title svg{display:none}
+  .lesson .bar .light{padding:6px 3px}
+  .voicebar .icon{width:26px}
+  #voiceStatus,.voicebar select{font-size:12px}
+}
+@media(max-width:355px){.lesson .bar .speak{font-size:12px;padding:0 5px}.lesson .bar-title{font-size:13px}}
+
+.fractions{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px 6%}
+.fractions h3{color:#3d387d;font-size:clamp(16px,1.3vw,23px)}
+.fraction-row{display:grid;grid-template-columns:46px 1fr;align-items:center;gap:12px;width:100%;font-size:23px;text-align:center}
+.strip,.whole{height:clamp(38px,4.3vw,72px);border:2px solid #8f95b0;display:flex;overflow:hidden;border-radius:5px;background:white}
+.strip b{flex:1}
+.strip b+b{border-left:1px solid #777d9a}
+.whole{width:calc(100% - 58px);margin-left:58px;background:#e2defe;border-color:#8c80f7}
+.whole+.whole{background:#cef2eb;border-color:#38b3a1}
+.frac-result{font-size:26px;color:#4035a2}
+
+dialog.rehearsal{max-width:min(630px,94vw)}
+.prepTabs button{flex:1;min-height:34px}
+#scriptStep{font-weight:550;margin-top:16px}
+.scriptBoard{font-size:14px;margin:12px 0;color:#4d5874}
+.scriptBoard summary{cursor:pointer;color:var(--main)}
+#scriptBoard{padding:10px;background:var(--pale);border-radius:9px;margin-top:8px}
+#sentences{max-height:clamp(40dvh,90dvh - 360px,56dvh);overflow:auto;padding-right:3px;scrollbar-width:thin}
+.sentence{padding:12px 14px;border:1px solid var(--border);border-radius:11px;margin-top:10px}
+.sentence textarea{font-size:15px;padding:8px;line-height:1.45;min-height:40px;max-height:140px;field-sizing:content}
+.sentence .original{color:#526079;font-size:13px;overflow-wrap:anywhere}
+.sentence .line{margin-top:7px;gap:8px}
+.sentence .line>*{flex:initial}
+.sentence .line .spacer{flex:1}
+.sentence label{display:flex;align-items:center;gap:6px;margin:0;color:#46516e;font-size:13px;font-weight:500}
+.sentence input{display:inline-block;width:16px;height:16px;margin:0;accent-color:var(--main)}
+.sentence .speak{min-height:30px}
+.rehearsal p{color:#5a6680}
+.rehearsal .readingWarning,.rehearsal .error{color:#9b3c25}
+#scriptFeedback,#offlineInfo{color:#3f3897}
+#offlinePanel{padding-top:19px}
+#offlineProgress{width:100%;height:15px;accent-color:var(--main);margin-top:12px}
+#failedClips .line{margin:10px 0;padding:6px 8px;background:#fff5e8;border-radius:7px}
+#failedClips span{font-size:13px;flex:1;color:#974316}
+#failedClips .line button{flex:none}
+@media(max-width:480px){
+  .sentence{padding:10px}
+  .sentence .speak{padding:0 8px}
+  .rehearsal .actions{gap:4px;flex-wrap:wrap}
+  .rehearsal .actions button{font-size:13px;padding:6px}
+}
