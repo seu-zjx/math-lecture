@@ -242,3 +242,15 @@ body.project .wrap{width:96vw}
 .stephead>span:nth-child(2){min-width:0}
 #steps .formula{max-width:100%}
 #scene .blackboard{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.checks{margin-top:16px;border:1px solid var(--border);background:#f8f9fe;border-radius:10px;padding:11px 14px}
+.checks summary{color:#463bbd;cursor:pointer;font-weight:600;font-size:14px}
+.checks p{color:#59667d}
+#checkRows>div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px}
+#checkRows span{color:#657189;overflow-wrap:anywhere}
+#checkRows [data-state=ok] span{color:#087468}
+#checkRows [data-state=busy] span{color:#5146bc}
+#checkRows [data-state=review] span{color:#975416}
+#checkRows [data-state=failed] span{color:#a23923}
+#probeAudio{grid-column:1 / -1;width:100%;height:38px}
+.checks .actions{margin-top:10px}

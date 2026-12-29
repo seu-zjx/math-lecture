@@ -2,6 +2,7 @@ import {solveEquation} from './equation.js'
 import {mountCube} from './cube.js'
 import {mountPlot} from './plot.js'
 import {localSolve} from './local.js'
+import {checksHTML,bindChecks} from './diagnostics.js'
 
 const $=id=>document.getElementById(id)
 const out=(id,html)=>{$(id).innerHTML=html}
@@ -27,17 +28,25 @@ let rate=Number(localStorage.getItem(speedKey))||1
 let voice=localStorage.getItem('math.voice')||'stella'
 let useCloud=localStorage.getItem('math.tts')!=='device'
 let savedId=null, timer=0, sampleIndex=-1
-const api=async(name,data)=>{
- const res=await fetch('/api/'+name,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Math-Class':'teacher'},body:JSON.stringify(data)})
+let checks=null,nativeVoice=''
+const api=async(name,data,signal)=>{
+ let res
+ try{
+   res=await fetch('/api/'+name,data===undefined?{signal}:{method:'POST',headers:{'Content-Type':'application/json','X-Math-Class':'teacher'},body:JSON.stringify(data),signal})
+ }catch{
+   signal?.throwIfAborted()
+   throw Object.assign(Error('无法连接本机工作台，请检查启动窗口。'),{code:'network'})
+ }
  if(res.ok&&(name==='voice'||name==='native-speech'))return res.blob()
  const json=await res.json()
- if(!res.ok){if(json.health)setEngine(json.health);throw Error(json.error||'请重新打开本地服务。')}
+ signal?.throwIfAborted()
+ if(!res.ok){if(json.health)setEngine(json.health);throw Object.assign(Error(json.error||'请重新打开本地服务。'),{code:json.code})}
  return json
 }
 function setEngine(state){
  engine=state
  flag('linkApi',engine!=='ready')
- $('engine').textContent=({ready:'DeepSeek 已连接',unverified:'验证 DeepSeek 连接',empty:'本机试讲 · 连接 DeepSeek',invalid:'本机试讲 · 更新密钥'})[engine]
+ $('engine').textContent=({ready:'DeepSeek 密钥已验证',unverified:'验证 DeepSeek 连接',empty:'本机试讲 · 连接 DeepSeek',invalid:'本机试讲 · 更新密钥'})[engine]
  $('engine').classList.toggle('ok',engine==='ready')
 }
 function notice(msg='',action='',title='',info=false){
@@ -51,6 +60,7 @@ function toast(s){clearTimeout(timer);flag('toast',true);$('toast').textContent=
 function warn(e){if($('dialog').open){let n=$('dialog').querySelector('.error');if(n){n.textContent=e.message;return}return toast(e.message)}notice(e.message,'settings','检查设置')}
 const dlg=$('dialog')
 function modal(title,html,cl=''){
+ checks?.dispose();checks=null
  dlg.className=cl
  dlg.innerHTML='<div class="dialoghead"><h2>'+esc(title)+'</h2><span class="spacer"></span><button class="icon" data-do="close" aria-label="关闭">'+ico('x')+'</button></div>'+html+'<p class="error" role="alert"></p>'
  if(!dlg.open)dlg.showModal()
@@ -62,29 +72,37 @@ function ask(title,body,yes,callback){
  $('dialog').querySelector('[data-do=confirm]').onclick=()=>{dlg.close();callback()}
 }
 function settings(){
- const status={invalid:'身份验证失败，请粘贴新的 DeepSeek 官方 API Key。',empty:'本机试讲支持分数四则、一元一次和二次方程、一次和二次函数、正方体线面角的部分常见问法。',ready:'DeepSeek 已连接。留空保留原密钥。',unverified:'已在本机设置密钥，可点击重新验证。'}[engine]
+ stopVoice()
+ const status={invalid:'身份验证失败，请粘贴新的 DeepSeek 官方 API Key。',empty:'本机试讲支持分数、方程、函数、正方体线面角的部分常见问法。',ready:'密钥验证通过。各项服务请分别检查。留空保留原密钥。',unverified:'已在本机设置密钥，可点击重新验证。'}[engine]
  modal('工作台设置',`<h3>DeepSeek 连接</h3><p id="keyInfo">${status}</p>
  <label>API Key<input id="secret" autocomplete="off" type="password" spellcheck="false" placeholder="粘贴后验证并保存"></label>
  <p>只保存在本机服务目录，验证成功后生效。在线识别和讲解会把本题发给 DeepSeek，请先裁去学生姓名。<a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">获取密钥</a></p>
  <div class="actions"><button class="light" data-do="forget" ${engine==='empty'?'hidden':''}>移除密钥</button><span class="spacer"></span><button class="white" data-do="verify">验证并保存密钥</button></div>
+ ${checksHTML}
  <hr><h3>课堂偏好</h3>
  <div class="line"><label>默认学段<select id="selGrade">${levels.map(x=>'<option '+(x===level?'selected':'')+'>'+x+'</option>').join('')}</select></label>
  <label>语音来源<select id="selTTS"><option value="auto">优先在线语音</option><option value="device" ${useCloud?'':'selected'}>系统语音</option></select></label></div>
  <div class="line"><label>在线音色<select id="selVoice"><option value="stella">海星 · 女声</option><option value="tide" ${voice==='tide'?'selected':''}>暗潮 · 男声</option></select></label>
  <label>播放速度<select id="selRate">${[.75,.9,1,1.15,1.25,1.5].map(x=>'<option value="'+x+'" '+(x===rate?'selected':'')+'>'+x+' 倍速</option>').join('')}</select></label></div>
- <p>语音按当前步骤播放，讲完即停。在线语音不可用时使用系统中文语音。</p>
+ <p>在线讲解会发送本题，在线语音会发送朗读稿，可能产生费用。可在「在线服务检查」中试听所选音色。</p>
  <div class="actions"><button class="primary" data-do="prefs">完成</button></div>`)
+ checks=bindChecks({dialog:dlg,api,setEngine,health:()=>engine})
 }
 async function changeKey(action,btn){
  const clear=action==='forget',key=$('secret').value.trim()
  if(!clear&&!key&&engine==='empty')throw Error('请先粘贴 API Key。')
- $('secret').value='';btn.disabled=true;btn.textContent='正在处理…'
+ const controls=dlg.querySelectorAll('[data-probe], #checkAll, [data-do=verify], [data-do=forget], #secret')
+ for(const c of controls)c.disabled=true
+ $('secret').value='';btn.textContent='正在处理…'
  try{
    const result=await api(clear||key?'key':'check',{key,clear})
-   setEngine(result.health);$('secret').value='';$('keyInfo').textContent=clear?'已移除密钥，正在使用本机试讲。':'验证成功，已连接 DeepSeek。'
+   setEngine(result.health)
+   if(!btn.isConnected)return
+   checks?.reset()
+   $('secret').value='';$('keyInfo').textContent=clear?'已移除密钥，正在使用本机试讲。':'密钥验证通过。请展开下方检查，分别验证在线读图、解题和语音。'
    dlg.querySelector('.error').textContent=''
    dlg.querySelector('[data-do=forget]').hidden=clear;notice()
- } finally{btn.disabled=false;btn.textContent=clear?'移除密钥':'验证并保存密钥'}
+ } finally{for(const c of controls)c.disabled=false;btn.textContent=clear?'移除密钥':'验证并保存密钥'}
 }
 const options={throwOnError:false,strict:false,trust:false,maxExpand:240,maxSize:10,output:'html'}
 const math=(s,displayMode=false)=>{try{return katex.renderToString(s,{...options,displayMode})}catch{return esc(s)}}
@@ -272,7 +290,7 @@ async function generate(){
   const result=await api('solve',{text:question,image:picture||undefined,stage:level,method})
   setEngine('ready');loadLesson(result,'online');toast('已生成讲解，请先核对板书和图形')
  }catch(e){
-   if(engine==='invalid'||e.message.includes('网络')||e.message.includes('连接 DeepSeek')||e.message.includes('账户余额'))handleFallback(e.message)
+   if(['auth','missing','network','balance','permission','timeout','rate_limit','upstream'].includes(e.code))handleFallback(e.message)
    else notice(e.message,'settings','检查设置')
  }finally{spin()}
 }
@@ -520,7 +538,7 @@ document.addEventListener('keydown',e=>{
 
 document.addEventListener('fullscreenchange',()=>{if(project&&!document.fullscreenElement)toast('已退出全屏，按 Esc 返回备课')})
 window.addEventListener('pagehide',stopVoice)
-dlg.addEventListener('close',()=>{const key=$('secret');if(key)key.value=''})
+dlg.addEventListener('close',()=>{if(!dlg.open){checks?.dispose();checks=null;const key=$('secret');if(key)key.value=''}})
 dlg.onclose=()=>{if(!dlg.open)dlg.replaceChildren()}
 dlg.addEventListener('click',e=>{if(e.target===dlg){const rect=dlg.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dlg.close()}})
 $('shortcut').textContent=/Mac|iPhone|iPad/i.test(navigator.platform)?'⌘ V':'Ctrl V'
@@ -532,6 +550,6 @@ if(!initialLevel) {
  $('grades').title='选择学段，下次打开自动记住'
 }
 api('status').then(async s=>{
- apple=s.apple;setEngine(s.health)
+ apple=s.apple;nativeVoice=s.nativeVoice||'';setEngine(s.health)
  if(s.health==='unverified'&&!busy&&!dlg.open)try{setEngine((await api('check',{})).health)}catch{}
 }).catch(()=>notice('未连接本机服务，请双击「启动数学工作台.command」启动。'))

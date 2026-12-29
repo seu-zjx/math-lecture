@@ -32,38 +32,52 @@ function checkImage(image) {
     throw new Error('题图数据不完整，请重新选择。');
 }
 
+export class ServiceError extends Error {
+  constructor(code, message, status = 422) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
 function checkStatus(response, voice) {
   if (response.ok) return;
   const errors = {
-    400: voice ? '这段话无法合成语音，请简化口播内容。' : '请求格式有误，请核对题目或重新选择图片。',
-    401: 'DeepSeek 身份验证失败，请检查本地 API Key。',
-    402: 'DeepSeek 账户余额不足，请检查账户。',
-    403: '此账户暂时无法使用该服务，请检查 DeepSeek 权限。',
-    408: '上传超时，请缩小图片后重试。',
-    413: '内容过长，请裁剪图片或缩短文字后再试。',
-    422: '题目参数无法识别，请检查图片和文字。',
-    429: '当前请求过多，请稍等片刻后再试。',
-    500: 'DeepSeek 服务暂时异常，请稍后再试。',
-    503: 'DeepSeek 服务繁忙，请稍后再试。',
-    504: 'DeepSeek 处理超时，请稍后再试。',
+    400: ['input', voice ? '这段话无法合成语音，请简化口播内容。' : '请求格式有误，请核对题目或重新选择图片。'],
+    401: ['auth', 'DeepSeek 身份验证失败，请检查本地 API Key。'],
+    402: ['balance', 'DeepSeek 账户余额不足，请检查账户。'],
+    403: ['permission', '此账户暂时无法使用该服务，请检查 DeepSeek 权限。'],
+    408: ['timeout', '上传超时，请缩小图片后重试。'],
+    413: ['input', '内容过长，请裁剪图片或缩短文字后再试。'],
+    422: ['input', '请求参数无法识别，请检查输入。'],
+    429: ['rate_limit', '当前请求过多，请稍等片刻后再试。'],
+    500: ['upstream', 'DeepSeek 服务暂时异常，请稍后再试。'],
+    503: ['upstream', 'DeepSeek 服务繁忙，请稍后再试。'],
+    504: ['timeout', 'DeepSeek 处理超时，请稍后再试。'],
   };
-  throw new Error(errors[response.status] || 'DeepSeek 请求失败（' + response.status + '），请稍后再试。');
+  const [code, message] = errors[response.status] || ['upstream', 'DeepSeek 请求失败（' + response.status + '），请稍后再试。'];
+  throw new ServiceError(code, message, response.status);
 }
 
-async function callService(payload, key, timeout, voice = false) {
-  const signal = AbortSignal.timeout(timeout);
+async function callService(payload, key, timeout, caller, voice = false) {
+  const timer = AbortSignal.timeout(timeout);
+  const signal = caller ? AbortSignal.any([timer, caller]) : timer;
+  function interrupted() {
+    caller?.throwIfAborted();
+    if (timer.aborted) throw new ServiceError('timeout', 'DeepSeek 响应超时，请重试。', 504);
+  }
   let response;
   try {
-    response = await fetch(voice ? TTS : CHAT, {
-      method: 'POST',
+    response = await fetch(!payload ? 'https://api.deepseek.com/models' : voice ? TTS : CHAT, {
+      method: payload ? 'POST' : 'GET',
       headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
       redirect: 'error',
       signal,
     });
   } catch {
-    if (signal.aborted) throw new Error('DeepSeek 响应超时，请重试。');
-    throw new Error('无法连接 DeepSeek，请检查电脑的网络连接。');
+    interrupted();
+    throw new ServiceError('network', '无法连接 DeepSeek，请检查电脑的网络连接。', 502);
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
@@ -72,12 +86,40 @@ async function callService(payload, key, timeout, voice = false) {
   try {
     if (!voice) return await response.json();
     const audio = Buffer.from(await response.arrayBuffer());
-    if (audio.length > 44 && audio.toString('ascii', 0, 4) === 'RIFF' && audio.toString('ascii', 8, 12) === 'WAVE')
-      return audio;
+    if (validWave(audio)) return audio;
   } catch {
-    if (signal.aborted) throw new Error('DeepSeek 响应超时，请重试。');
+    interrupted();
   }
-  throw new Error(voice ? '语音接收不完整，请重新播放。' : '讲解数据接收不完整，请重试。');
+  throw new ServiceError('format', voice ? '语音接收不完整，请重新播放。' : '服务数据接收不完整，请重试。', 502);
+}
+
+// Streamed WAVs may use an unknown length; reject a declared but truncated
+// chunk, a header without samples or an incomplete sample frame.
+export function validWave(buf) {
+  const tag = i => buf.toString('ascii', i, i + 4);
+  if (buf.length <= 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return false;
+  const size = buf.readUInt32LE(4);
+  if (size !== 0xffffffff && size + 8 > buf.length) return false;
+  let frame = 0;
+  for (let i = 12; i + 8 <= buf.length;) {
+    const n = buf.readUInt32LE(i + 4);
+    if (tag(i) === 'data') {
+      const available = buf.length - i - 8;
+      const length = n === 0xffffffff ? available : n;
+      return frame > 0 && length >= frame && length <= available && length % frame === 0;
+    }
+    if (i + 8 + n > buf.length) return false;
+    if (tag(i) === 'fmt ' && n >= 16) frame = buf.readUInt16LE(i + 20);
+    i += 8 + n + (n & 1);
+  }
+  return false;
+}
+
+export async function verify(key, signal) {
+  if (!key || !/^[!-~]{8,256}$/.test(key)) throw new ServiceError('missing', '请填写完整的 DeepSeek API Key。');
+  const result = await callService(undefined, key, 13000, signal);
+  if (!Array.isArray(result?.data)) throw new ServiceError('format', '未收到有效的模型列表，请检查网络。', 502);
+  return {flash: result.data.some(m => m?.id === 'deepseek-flash')};
 }
 
 function parseContent(response) {
@@ -90,7 +132,7 @@ function parseContent(response) {
     const json = JSON.parse(content.replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
     if (json && typeof json === 'object' && !Array.isArray(json)) return json;
   } catch { /* Rejected below. */ }
-  throw new Error('模型没有返回完整的讲解格式，请重新生成。');
+  throw new ServiceError('format', '模型没有返回完整的讲解格式，请重新生成。', 502);
 }
 
 function visualFor(visual) {
@@ -110,13 +152,13 @@ function visualFor(visual) {
 }
 
 function solveResult(result) {
-  if (clean(result.clarify)) throw new Error('请核对题目。' + clean(result.clarify).slice(0, 300));
+  if (clean(result.clarify)) throw new ServiceError('clarify', '请核对题目。' + clean(result.clarify).slice(0, 300));
   if (!Array.isArray(result.steps) || result.steps.length < 3 || result.steps.length > 6)
-    throw new Error('解题步骤不完整，请补充题目条件或重新生成。');
+    throw new ServiceError('format', '解题步骤不完整，请补充题目条件或重新生成。');
   const steps = result.steps.map((item, index) => {
     const body = clean(item?.body);
     const formula = clean(item?.formula).replace(/^\$+|\$+$/g, '');
-    if (!body && !formula) throw new Error('有一步缺少讲解，请重新生成。');
+    if (!body && !formula) throw new ServiceError('format', '有一步缺少讲解，请重新生成。');
     return {
       title: clean(item.title) || '第 ' + (index + 1) + ' 步',
       hint: clean(item.hint) || '想一想，这一步可以用到哪些条件？',
@@ -129,14 +171,14 @@ function solveResult(result) {
 }
 
 /** Called only by the local HTTP server. Never pass the credential to a client. */
-export async function handleApi(path, body, key) {
+export async function handleApi(path, body, key, signal) {
   const token = clean(key);
   if (!token || /[^\x21-\x7e]/.test(token)) throw new Error('请先配置本地 DeepSeek API Key。');
   if (!body || Array.isArray(body) || typeof body !== 'object') throw new Error('无法识别提交的内容。');
   if (path === '/api/voice') {
     const text = clean(body.text);
     if (!text || text.length > 5000) throw new Error('请填写讲稿，每段最多 5000 字。');
-    const data = await callService({text, voice_id:body.voice === 'tide' ? 'tide' : 'stella', format:'wav'}, token, 45000, true);
+    const data = await callService({text, voice_id:body.voice === 'tide' ? 'tide' : 'stella', format:'wav'}, token, 45000, signal, true);
     return {status:200, type:'audio/wav', data};
   }
   if (!['/api/read', '/api/solve'].includes(path)) throw new Error('未知的讲题服务。');
@@ -156,12 +198,12 @@ export async function handleApi(path, body, key) {
     thinking:{type:read ? 'disabled' : 'enabled'},
     max_tokens:read ? 4096 : 10000,
     stream:false,
-  }, token, read ? 60000 : 150000);
+  }, token, read ? 60000 : 150000, signal);
   const result = parseContent(response);
   let data;
   if (read) {
     const uncertain = Array.isArray(result.uncertain) ? result.uncertain.map(clean).filter(Boolean).join('；') : clean(result.uncertain);
-    if (!clean(result.text)) throw new Error(uncertain || '没有读到题目，请裁剪清晰题图或手动输入。');
+    if (!clean(result.text)) throw new ServiceError('clarify', '请核对题图。' + (uncertain || '没有读到题目，请裁剪清晰题图或手动输入。'));
     data = {text:clean(result.text), uncertain};
   } else {
     data = solveResult(result);
