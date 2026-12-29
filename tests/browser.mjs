@@ -10,6 +10,7 @@ import {createServer} from 'node:net'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {testTrialSheet} from './records.mjs'
+import {testVariants} from './variants-browser.mjs'
 const {chromium}=createRequire(import.meta.url)('playwright')
 const root=fileURLToPath(new URL('../',import.meta.url))
 const results=join(root,'test-results')
@@ -33,6 +34,10 @@ try{
   if(process.argv.includes('--native')){
     const {runNativeTrial}=await import('./native.mjs')
     await runNativeTrial({chromium,temp,results,site})
+  }
+  if(process.argv.includes('--variants-native')){
+    const {runVariantTrial}=await import('./variants-native.mjs')
+    await runVariantTrial({chromium,temp,results,site})
   }
   browser=await chromium.launch({channel:'chrome'})
   console.log('Chrome',browser.version())
@@ -159,9 +164,19 @@ try{
   assert.equal(await $('.mp-focus').count(),1)
   assert.equal(await $('.mp-view path[stroke]').count(),0)
   await saveShot('plot-wait')
+  const originalPause=sent.length
   await $('.mp-knobs input').first().press('End')
-  assert.ok(await $('#voice').isDisabled())
-  await click('.mp-reset');await click('#voice');await state('ended')
+  // P1: the original queue is parked. The new button starts a separate
+  // script, not the old answer, and dragging alone makes no speech request.
+  await state('idle')
+  assert.equal(await $('#voice').innerText(),'讲解变式')
+  assert.ok(await $('#replay').isDisabled())
+  assert.match(await $('#question').inputValue(),/3x²-4x\+3/)
+  assert.equal(sent.length,originalPause)
+  await click('.mp-reset');await state('waiting')
+  assert.equal(await $('.mp-view path[stroke]').count(),0)
+  assert.equal(sent.length,originalPause)
+  await click('#voice');await state('ended')
   assert.equal(await $('.mp-view path[stroke]').count(),1)
   await open(0);await $('#voiceMode').selectOption('continuous')
   await click('#cast');await click('[data-step="1"]')
@@ -237,8 +252,15 @@ try{
   assert.ok(sent[before+1].data.image.startsWith('data:image/png;base64,'))
   assert.equal(sent[before+2].data.text,'解方程 4x+7=39')
   await close()
+  await click('[data-level="初中"]');await click('#clear')
+  await $('#question').fill('已知二次函数 y=0.5x²-2x+1，求顶点坐标。')
+  const beforeLocal=sent.length
+  await click('#solveLocal');await click('#suggest')
+  assert.ok(await $('#variantTag').isVisible())
+  assert.equal(sent.length,beforeLocal)
   await click('#clear');await $('#question').fill('解方程 5x-2=38');await click('#solve')
   await $('#voice:enabled').waitFor();await click('#voice');await state('failed')
+  assert.ok(await $('#variantBar').isHidden())
   assert.equal(sent.at(-1).key,'solve')
   await click('#rehearse');await click('#applyReading')
   assert.match(await $('#dialog .error').innerText(),/反函数/)
@@ -251,7 +273,9 @@ try{
   assert.deepEqual(sent.slice(-2).map(x=>x.key),['voice','native-speech'])
   console.log('✓ 四项诊断与待核对讲稿拦截')
 
-  online=false;await page.reload();await open(0)
+  online=false;await page.reload()
+  await testVariants({page,open,sent,saveShot})
+  await open(0)
   for(const [width,height] of [[1440,900],[1280,720],[800,800],[390,844],[320,700]]){
     await page.setViewportSize({width,height})
     await page.evaluate(()=>document.fonts.ready)

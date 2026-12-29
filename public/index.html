@@ -35,6 +35,7 @@
       <button data-do="paste" id="paste" class="light"><i data-lucide="clipboard-paste"></i>粘贴题图</button>
       <kbd id="shortcut">⌘ V</kbd>
       <span class="rule"></span><button class="light" data-do="method"><i data-lucide="list-filter"></i><span id="methodName">讲解要求</span></button>
+      <button class="light" id="solveLocal" data-do="solveLocal" title="用本机规则生成可改条件的讲解，不上传题目" hidden>本机讲解</button>
       <button data-do="reread" class="light" id="reread" hidden>重新识别</button>
     </div>
   </div>
@@ -54,10 +55,22 @@
     <button data-do="draw" id="draw" class="light"><i data-lucide="pencil-line"></i>批注</button>
     <button data-do="expand" class="icon" id="expand" title="放大演示" aria-label="放大演示"><i data-lucide="maximize"></i></button>
    </div>
+   <div id="variantBar" hidden>
+    <div class="condition-summary">
+     <span id="originalTag" class="condition-tag">原题</span>
+     <button type="button" id="variantTag" class="condition-tag" data-do="compare" title="对照原题" hidden>变式<i data-lucide="arrow-left-right"></i></button>
+     <span id="conditionNow"></span>
+    </div>
+    <div class="condition-tools">
+     <button type="button" id="conditions" data-do="conditions"><i data-lucide="sliders-horizontal"></i>改条件<span id="hasMethods" hidden> / 解法</span></button>
+     <button type="button" id="suggest" data-do="suggest"><i data-lucide="shuffle"></i><span>生成变式</span></button>
+     <button type="button" id="restore" class="mp-reset" data-do="restore" hidden><i data-lucide="rotate-ccw"></i>恢复原题</button>
+    </div>
+   </div>
    <div id="stage">
     <div id="scene"></div>
     <div class="sceneHelp" id="sceneHelp"></div>
-    <div id="photoBoard" hidden><img alt="原始题图" id="sourceImage"></div>
+    <div id="photoBoard" hidden><img alt="原始题图" id="sourceImage"><span id="referenceLabel" hidden>原题图 · 仅供对照</span></div>
     <canvas id="ink" hidden></canvas>
     <div id="pens" hidden>
      <button data-col="#5146D6" title="蓝紫笔" aria-label="蓝紫笔"></button><button data-col="#e24e35" title="红笔" aria-label="红笔"></button><button data-col="#167669" title="绿笔" aria-label="绿笔"></button>

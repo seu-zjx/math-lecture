@@ -4,9 +4,6 @@ const style = `
 .ml-plot .mp-head {display:flex;align-items:center;gap:9px;padding:9px 14px 4px;min-height:42px;flex-wrap:wrap}
 .ml-plot .mp-eq {color:#483bc5;font:italic 19px/1.2 "Times New Roman",serif;overflow-wrap:anywhere}
 .ml-plot .mp-eq sup {font-size:70%;line-height:0}
-.ml-plot .mp-edit {color:#994c08;background:#fff1d9;font-size:12px;border-radius:6px;padding:2px 6px}
-.ml-plot .mp-reset {margin-left:auto;border:1px solid #dfe3ee;border-radius:7px;background:#fff;color:#49516a;height:28px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;font:inherit;font-size:12px;cursor:pointer;flex-shrink:0}
-.ml-plot .mp-reset:hover {color:#5145cd;background:#f7f6ff;border-color:#bcb9ef}
 .ml-plot .mp-view {display:block;width:100%;flex:1;min-height:0;overflow:hidden;touch-action:pan-y}
 .ml-plot .mp-knobs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;background:rgba(248,249,253,.94);border-top:1px solid #e6e9f3;padding:7px 17px 8px}
 .ml-plot .mp-knobs label {display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;font-size:13px;font-variant-numeric:tabular-nums}
@@ -28,6 +25,11 @@ function number(n, precision = 4) {
   const normal = Math.abs(n) >= .001 && Math.abs(n) < 1e5
   const str = normal ? String(+n.toFixed(precision)) : n.toExponential(2).replace('e+', 'e')
   return str.replace(/-/g, '−')
+}
+
+function coordinate(x,y){
+  const rounded=[x,y].some(n=>Math.abs(Number(number(n).replace(/−/g,'-'))-n)>1e-12*Math.max(1,Math.abs(n)))
+  return (rounded?'≈ ':'')+'('+number(x)+', '+number(y)+')'
 }
 
 function equation([a,b,c]) {
@@ -150,11 +152,11 @@ function renderGraph(svg, params, stage, viewport, hideCurve) {
   const points=[]
   if(stage!=='curve'){
     if(a) axes.push(line(X(x),3,X(x),h-2,'#e88d30',1.4,'stroke-dasharray="5 5"'))
-    const same=stage==='roots'&&roots.length===1
-    if(!same&&stage!=='axis') points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+ '('+number(x)+', '+number(y)+')'])
+    const same=stage==='roots'&&roots.length===1&&(a!==0||c===0)
+    if(!same&&stage!=='axis') points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+coordinate(x,y)])
     if(stage==='roots'){
       if(!roots.length)pin(w/2,0,axis,a?'无实根':c?'无零点':'任意实数都是零点')
-      for(const z of roots)points.push([X(z),oy,green,(same&&a?'切点 ':'')+'('+number(z)+', 0)'])
+      for(const z of roots)points.push([X(z),oy,green,(same&&a?'切点 ':'')+coordinate(z,0)])
     }
   }
   for(const [px,py,color] of points){
@@ -192,49 +194,65 @@ function renderGraph(svg, params, stage, viewport, hideCurve) {
     badges.join('')+dots.join('')
 }
 
-export function mountPlot(el,visual,step=0,onVariant=()=>{}){
+export function mountPlot(el,visual,step=0,onChange){
   const original=['a','b','c'].map(k=>Number(visual[k]) || 0)
-  const params=original.slice()
+  let params=original.slice(),exact=null
   const defaultStage=n=>n>=2?'roots':n>=1?'vertex':'curve'
-  let stage=defaultStage(step),cue='',variant=false
+  let stage=defaultStage(step),cue=''
   const root=document.createElement('div')
   root.className='ml-plot'
-  root.innerHTML='<style>'+style+'</style><div class="mp-head"><span class="mp-eq"></span><span class="mp-edit" hidden>变式</span>'+
-    '<button class="mp-reset" type="button" title="恢复原题参数"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg>恢复原题</button></div>'+
-    '<svg class="mp-view" role="img"></svg><div class="mp-knobs"></div>'
+  root.innerHTML='<style>'+style+'</style>'+
+    (onChange?'':'<div class="mp-head"><span class="mp-eq">'+equation(params)+'</span></div>')+
+    '<svg class="mp-view" role="img"></svg><div class="mp-knobs" hidden></div>'
   const svg=root.querySelector('.mp-view')
   const knobs=root.querySelector('.mp-knobs')
-  const ranges=original.map((v,i)=>{
-    const name='abc'[i]
-    const span=Math.max(i?6:3,Math.ceil(Math.abs(v)*1.5))
+  const indices=onChange?(original[0]?[0,1,2]:[1,2]):[]
+  knobs.hidden=!onChange
+  if(onChange)knobs.style.gridTemplateColumns='repeat('+indices.length+',minmax(0,1fr))'
+  const ranges=indices.map(i=>{
+    const v=original[i],name=original[0]?'abc'[i]:i===1?'k':'b'
+    const span=Math.min(10000,Math.max(i?6:3,Math.ceil(Math.abs(v)*1.5)))
     const label=document.createElement('label')
     label.innerHTML='<span class="mp-val"><i>'+name+'</i><output></output></span><input type="range" aria-label="系数 '+name+'">'
     knobs.append(label)
     const input=label.querySelector('input')
-    input.min=-span
-    input.max=span
-    input.step='any'
-    input.addEventListener('input',()=>{
-      const delta=span<=10?.1:10**Math.floor(Math.log10(span/30))
-      const next=Math.round(+input.value/delta)*delta
-      params[i]=Math.abs(+input.value-v)<=delta*.5?v:+next.toPrecision(12)
-      update()
+    // This is a controlled input. The host commits a whole solved lesson
+    // synchronously or rejects the change. Never remount during a drag.
+    input.step='any' // keep exact originals such as 1/3 between slider ticks
+    const tick=()=>+input.max<=10?.1:10**Math.max(0,Math.floor(Math.log10(+input.max/30)))
+    function change(raw){
+      const delta=tick()
+      const next=Math.round(raw/delta)*delta
+      const target=Math.abs(raw-v)<delta*.5?null:+next.toPrecision(12)
+      if(!onChange(i,target))input.value=params[i]
+    }
+    input.addEventListener('input',()=>change(+input.value))
+    input.addEventListener('keydown',e=>{
+      const sign={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key]
+      if(!sign)return
+      e.preventDefault()
+      const delta=tick()
+      let next=Math.round(params[i]/delta)+sign
+      // Keyboard users must be able to cross zero without changing degree.
+      if(!next&&i===indices[0])next=sign
+      change(Math.min(+input.max,Math.max(+input.min,next*delta)))
     })
-    return {input,value:label.querySelector('output')}
+    return {input,value:label.querySelector('output'),i,span}
   })
   function update(){
-    const changed=params.some((v,i)=>v!==original[i])
-    if(variant!==changed){variant=changed;onVariant(variant)}
-    const focus=cue==='show_coefficient'&&!variant
-    root.querySelector('.mp-edit').hidden=!variant
-    ranges[0].value.parentElement.classList.toggle('mp-focus',focus)
-    root.querySelector('.mp-eq').innerHTML=equation(params)
-    ranges.forEach(({input,value},i)=>{
+    const focus=cue==='show_coefficient'
+    ranges[0]?.value.parentElement.classList.toggle('mp-focus',focus)
+    ranges.forEach(({input,value,i,span})=>{
+      // Grow for an edited out-of-range value, but never shrink mid-drag.
+      const limit=Math.min(10000,Math.max(span,Math.ceil(Math.abs(params[i])),Number(input.max)))
+      input.min=-limit
+      input.max=limit
       input.value=params[i]
       input.style.setProperty('--pct',(1+params[i]/input.max)*50+'%')
-      value.textContent=number(params[i],8)
+      value.textContent=exact?.[i]??number(params[i],8)
+      input.setAttribute('aria-valuetext',value.textContent)
     })
-    svg.setAttribute('aria-label',root.querySelector('.mp-eq').textContent.replace('x2','x 的平方')+' 的函数图像')
+    svg.setAttribute('aria-label',equation(params).replace('<sup>2</sup>',' 的平方')+' 的函数图像')
     const {width,height}=svg.getBoundingClientRect()
     if (width<90 || height<70) return
     let viewport=windowFor(original,width,height)
@@ -244,15 +262,15 @@ export function mountPlot(el,visual,step=0,onVariant=()=>{}){
     if([x,...roots].some(z=>z<x0+mx||z>x1-mx) || [y,params[2]].some(z=>z<y0+my||z>y1-my)){
       viewport=windowFor(params,width,height)
     }
-    renderGraph(svg,params,stage,viewport,focus||cue==='hide_curve'&&!variant)
+    renderGraph(svg,params,stage,viewport,focus||cue==='hide_curve')
   }
-  root.querySelector('.mp-reset').onclick=()=>{params.splice(0,3,...original);update()}
   el.replaceChildren(root)
   const ro=new ResizeObserver(update)
   ro.observe(svg)
   update()
   return {
     destroy(){ro.disconnect();root.remove()},
+    setConditions(visual,values){params=[visual.a,visual.b,visual.c];exact=values},
     setStep(n,action='',markers=defaultStage(n)){stage=markers;cue=action;update()}
   }
 }
