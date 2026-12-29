@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>数境数学 · 讲题工作台</title><link rel="icon" href="/brand.svg">
+<link rel="stylesheet" href="/lib/katex.min.css"><link rel="stylesheet" href="/style.css">
+<script src="/lib/katex.min.js" defer></script><script src="/lib/lucide.min.js" defer></script><script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner">
+ <div class="brand"><img src="/brand.svg" width="38" height="38" alt="">数境数学</div>
+ <nav><button data-do="home" class="here"><i data-lucide="panels-top-left"></i>讲题工作台</button><button data-do="library"><i data-lucide="library-big"></i>我的题库</button></nav>
+ <div class="spacer"></div>
+ <div id="grades" class="segment" role="group" aria-label="默认学段"><button data-level="小学">小学</button><button data-level="初中">初中</button><button data-level="高中">高中</button></div>
+ <button class="icon" data-do="settings" title="学段、语音与 API Key" aria-label="设置"><i data-lucide="settings-2"></i></button>
+</div></header>
+<main class="wrap">
+ <div class="titleline">
+  <h1>单题讲解</h1>
+  <button id="examples" class="light" data-do="examples"><i data-lucide="layers"></i>示例题<i data-lucide="chevron-down" class="tiny"></i></button>
+  <span class="spacer"></span>
+  <button class="light link-key" data-do="settings" id="linkApi" hidden>连接 DeepSeek</button>
+  <button id="save" data-do="save" class="white"><i data-lucide="bookmark"></i><span>保存本题</span></button>
+  <button id="cast" data-do="cast" class="primary"><i data-lucide="monitor-play"></i><span>课堂投屏</span></button>
+ </div>
+ <section class="panel composer">
+  <input type="file" id="file" accept="image/*" hidden>
+  <button class="drop" data-do="file" id="drop"><i data-lucide="image-plus"></i><strong>上传题图</strong><small>点击或拖入图片</small></button>
+  <div id="photo" hidden><button data-do="preview" title="查看原图"><img id="thumb" alt="题目图片"></button><button data-do="remove-photo" aria-label="移除图片" class="circle"><i data-lucide="x"></i></button></div>
+  <div class="question">
+    <div class="qmeta"><span id="qbadge">示例题</span><b id="topic"></b><span class="spacer"></span><button data-do="edit" id="editQuestion" class="light"><i data-lucide="square-pen"></i>编辑</button><button data-do="clear" class="plain" id="clear">清空</button></div>
+    <div id="qdisplay" role="button" tabindex="0" aria-label="点击编辑题目"></div>
+    <textarea id="question" placeholder="在这里输入一道数学题，或直接粘贴题目截图…" maxlength="10000" hidden></textarea>
+    <div class="qmeta bottomline">
+      <button data-do="paste" id="paste" class="light"><i data-lucide="clipboard-paste"></i>粘贴题图</button>
+      <kbd id="shortcut">⌘ V</kbd>
+      <span class="rule"></span><button class="light" data-do="method"><i data-lucide="list-filter"></i><span id="methodName">讲解要求</span></button>
+      <button data-do="reread" class="light" id="reread" hidden>重新识别</button>
+    </div>
+  </div>
+  <button id="solve" data-do="solve" class="primary"><i data-lucide="sparkles"></i>生成讲解</button>
+ </section>
+ <div role="status" id="message" hidden></div>
+ <section id="screen-title" class="screen-title" hidden>
+  <img src="/brand.svg" alt="" width="32" height="32"><div id="projectQ"></div>
+  <button data-do="fullscreen" class="icon" title="切换全屏" aria-label="切换全屏"><i data-lucide="maximize-2"></i></button>
+  <button data-do="exit" class="white"><i data-lucide="log-out"></i>退出投屏</button>
+ </section>
+ <div class="board" id="board">
+  <article class="visual panel" id="visual">
+   <div class="bar">
+    <span id="visualTitle" class="bar-title"></span>
+    <div id="tabs" class="segment small" hidden></div><span class="spacer"></span>
+    <button data-do="draw" id="draw" class="light"><i data-lucide="pencil-line"></i>批注</button>
+    <button data-do="expand" class="icon" id="expand" title="放大演示" aria-label="放大演示"><i data-lucide="maximize"></i></button>
+   </div>
+   <div id="stage">
+    <div id="scene"></div>
+    <div class="sceneHelp" id="sceneHelp"></div>
+    <div id="photoBoard" hidden><img alt="原始题图" id="sourceImage"></div>
+    <canvas id="ink" hidden></canvas>
+    <div id="pens" hidden>
+     <button data-col="#5146D6" title="蓝紫笔" aria-label="蓝紫笔"></button><button data-col="#e24e35" title="红笔" aria-label="红笔"></button><button data-col="#167669" title="绿笔" aria-label="绿笔"></button>
+     <button data-do="undo" title="撤销一笔" aria-label="撤销一笔"><i data-lucide="undo-2"></i></button>
+     <button data-do="wipe" title="清除本步批注" aria-label="清除本步批注"><i data-lucide="trash-2"></i></button>
+     <button data-do="draw">完成</button>
+    </div>
+   </div>
+  </article>
+  <article class="lesson panel" id="lesson">
+   <div class="bar">
+    <div class="bar-title"><i data-lucide="book-open-text"></i>分步讲解</div><span class="spacer"></span>
+    <button class="light" id="editStep" data-do="editstep"><i data-lucide="square-pen"></i>修改</button>
+    <button class="speak" data-do="voice" id="voice"></button>
+   </div>
+   <div id="steps"></div>
+   <div class="transport">
+    <button data-do="prev" class="white" id="prev"><i data-lucide="chevron-left"></i>上一步</button>
+    <span id="count"></span><button data-do="next" id="next" class="primary"></button>
+   </div>
+  </article>
+ </div>
+ <section id="empty" hidden><i data-lucide="scan-text"></i><h2>上传或输入一道题</h2><p>核对题干后，点击「生成讲解」开始备课。</p><button data-do="examples" class="white">打开示例题</button></section>
+ <footer><button data-do="settings" class="light" id="engine"></button><span class="spacer"></span><span class="footkey"><kbd>←</kbd> <kbd>→</kbd> 切换步骤</span><button class="light" data-do="manual" id="manual"><i data-lucide="notebook-pen"></i>自编板书</button></footer>
+</main>
+<dialog id="dialog"></dialog>
+<div role="status" id="toast" hidden></div>
+</body></html>
