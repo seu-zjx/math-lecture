@@ -26,9 +26,13 @@ function radical(q){
 }
 function speakPoint(x){return x.replace('1',' 一')}
 function solveCube(raw){
+  let unit=''
   const s=raw.toUpperCase().replace(/(?:_|\^)?(?:\{1\}|1|')/g,(m,i,str)=>/[ABCD]$/.test(str.slice(0,i))?'1':m)
     .replace(/[‐‑~]/g,'-').replace(/\\(?:LINE|OVERLINE)\{([A-D1]+)\}/g,'$1')
-    .replace(/(?:的)?棱长(?:度)?(?:是|为|等于|=)?(\d+(?:\.\d+)?)(?:CM|MM|DM|M|厘米|分米|毫米|米|个单位长度|个单位)?/,'棱长$1')
+    .replace(/(?:的)?棱长(?:度)?(?:是|为|等于|=)?(\d+(?:\.\d+)?)(CM|MM|DM|M|厘米|分米|毫米|米|个单位长度|个单位)?/,(_,n,u)=>{
+      unit=(u||'').toLowerCase()
+      return '棱长'+n
+    })
   // Capture the two vertices in either order, even when asked from the base up.
   const match=s.match(/^(.*?)(?:请)?(?:求出|求|计算|试求|则)?(?:直线|斜线|线段|体对角线|面对角线|对角线)?([A-D]1[A-D]|[A-D][A-D]1)(?:与|和|跟)(?:底面(?:ABCD)?|底平面(?:ABCD)?|平面ABCD|面ABCD)(?:所成|形成|构成|的|所夹|夹)(?:的)?(?:锐角|夹角|角)(?:度数|的大小|的度数|的正弦值?|的余弦值?|的正切值?|为多少|是多少|大小|度)?$/)
   if(!match)return null
@@ -51,12 +55,15 @@ function solveCube(raw){
   const v=diag?({sin:'根号三除以三',cos:'根号六除以三',tan:'根号二除以二'})[mode]:mode==='tan'?'一':'根号二除以二'
   const ratio={sin:label+foot+'}{'+slant,cos:side+'}{'+slant,tan:label+foot+'}{'+side}[mode]
   const needsAngle=!/(?:正弦|余弦|正切)/.test(s)
-  const introText=meta[1]||meta[2]?'题中给出的棱长为 '+edge+'，记作 a。':'设正方体的棱长为 a，计算角度时这个长度会约去。'
+  const given=!!(meta[1]||meta[2])
+  const introText=given?'题中给出的棱长为 '+edge+unit+'，记作 a。':'设正方体的棱长为 a，计算角度时这个长度会约去。'
+  const sideLength=given?String(edge):'a'
+  const timesRoot=root=>given?(edge===1?'':sideLength)+root:root+'a'
   const steps=[
     step('找出斜线和底面','这条线的哪个端点落在底面上？',introText+'斜线与底面的交点是 '+to+'。',slant+'\\cap\\text{平面 }ABCD=\\{'+to+'\\}',introText+'请找到高亮的斜线。它在底面上的端点是'+to+'。'),
     step('画出底面上的射影','所求角的顶点在哪里？','侧棱垂直于底面，垂足为 '+foot+'。把垂足与 '+to+' 连起来，就得到斜线的射影。',label+foot+'\\perp\\text{平面 }ABCD,\\quad '+side+'\\perp '+label+foot),
     step('锁定所求角','所求角的两条边各指向哪一点？','斜线与它的射影在 '+to+' 点相交，二者所夹的锐角就是所求角。切换到正视图观察这个直角三角形。','\\theta='+ang),
-    step('算出三条边','射影是正方形的边还是对角线？',diag?'射影是底面对角线。先用勾股定理求射影长，再求斜线长。':'射影是底面的一条边，和侧棱等长。用勾股定理求斜线长。',label+foot+'=a,\\quad '+side+'='+(diag?ln:'')+'a,\\quad '+slant+'='+norm+'a',diag?'底面对角线长为根号二乘以棱长。把两条直角边的平方相加再开方，斜线长为根号三乘以棱长。':'两条直角边等长，所以斜边长是棱长的根号二倍。'),
+    step('算出三条边','射影是正方形的边还是对角线？',diag?'射影是底面对角线。先用勾股定理求射影长，再求斜线长。':'射影是底面的一条边，和侧棱等长。用勾股定理求斜线长。',label+foot+'='+sideLength+',\\quad '+side+'='+(diag?timesRoot(ln):sideLength)+',\\quad '+slant+'='+timesRoot(norm),diag?'底面对角线长为根号二乘以棱长。把两条直角边的平方相加再开方，斜线长为根号三乘以棱长。':'两条直角边等长，所以斜边长是棱长的根号二倍。'),
     step('代入边长比','怎样从直角三角形的边长找到这个角？',({sin:'正弦等于对边除以斜边。',cos:'余弦等于邻边除以斜边。',tan:'正切等于对边除以邻边。'})[mode]+'分子和分母都有相同的长度因子，可以约掉。','\\'+mode+'\\theta=\\frac{'+ratio+'}='+value,'将边长代入'+asked+'的定义，约掉共同的棱长。所求角的'+asked+'值是'+v+'。')
   ]
   timeline(steps[1],
@@ -67,7 +74,10 @@ function solveCube(raw){
     {text:'所求角的顶点是 '+to+'，两条边分别指向 '+word+' 和 '+foot+'。',onStart:'show_angle'},
     {text:'转到正面看看，这个角在直角三角形的哪个位置。'})
   if(needsAngle)steps.push(step('确定角度','结果与刚才观察到的大小一致吗？',diag?'对边比邻边短，所以角度应小于 45°。保留精确表达式，或计算近似值。':'两条直角边相等，这个等腰直角三角形的两个锐角都是 45°。',diag?'\\theta=\\arctan\\frac{\\sqrt{2}}{2}\\approx35.26^\\circ':'\\theta=45^\\circ',diag?'这个角的正切值小于一，所以小于四十五度。用计算器反查，约为三十五点二六度。':'直角三角形的两个锐角相等，所求角是四十五度。'))
-  return {title:'正方体中的线面角',steps,visual:{type:'cube',edge,from,to,plane:'ABCD'}}
+  return {
+    lesson:{title:'正方体中的线面角',steps,visual:{type:'cube',edge,from,to,plane:'ABCD',symbolic:!given}},
+    spec:{kind:'cube',values:[from,to,given?String(edge):''],unit,ask:needsAngle?'角度':asked+'值'}
+  }
 }
 
 // Convert a small polynomial to (A*x²+B*x+C)/D, keeping rational
@@ -82,13 +92,16 @@ function coefficients(poly){
     if(!part||!part[0]||(!part[2]&&!part[3])||(pos&&!part[1])||(!part[2]&&part[3].startsWith('*')))return null
     const [base,den='1']=(part[2]||'1').split('/')
     const decimals=base.split('.')[1]?.length||0
-    const q=Number(den)*10**decimals
-    const p=Number(base.replace('.',''))*(part[1]==='-'?-1:1)
+    let q=Number(den)*10**decimals
+    let p=Number(base.replace('.',''))*(part[1]==='-'?-1:1)
     if(!q||q>1000||Math.abs(p)>100000)return null
+    const common=gcd(p,q)
+    p/=common;q/=common
     const next=scale*q/gcd(scale,q)
     if(next>1000)return null
     for(let i=0;i<3;i++)numbers[i]*=next/scale
     numbers[!part[3]?2:part[3].includes('2')?0:1]+=p*(next/q)
+    scale=next
     pos=monomial.lastIndex
   }
   if(numbers.some(x=>Math.abs(x)>10000)||(!numbers[0]&&!numbers[1]))return null
@@ -102,7 +115,7 @@ function polynomial(a,b,c,d) {
   return expr
 }
 const question=/^(?:已知|给定|如图)?(?:一个)?(二次函数|一次函数|抛物线|函数|直线)?(?:的解析式)?(?:为|是|:)?(?:y|f\(x\))=([0-9x.+*^/-]+)(.*)$/
-function solveFunction(raw) {
+function solveFunction(raw,strategy) {
   const s=raw.toLowerCase().replace(/^(?:请|试)?(?:求出|求)(?=(?:二次函数|函数|抛物线|一次函数|直线|y=|f\(x\)=))/,'').replace(/^((?:已知)?(?:二次函数|函数|抛物线|一次函数|直线)?(?:y|f\(x\))=[0-9x.+*^/-]+)\((x∈r|x为实数)\)/,'$1定义域为r').replace(/与横轴/g,'与x轴').replace(/横轴交点/g,'x轴交点').replace(/和x轴/g,'与x轴').replace(/的根(?=$|和|与)/,'的零点').replace(/的实数根/g,'的零点').replace(/\^\(2\)/g,'^2').replace(/(x∈r|x为(?:任意)?实数|x取(?:一切|所有|任意)?实数|定义域为(?:全体)?实数集?)/g,'定义域为r').replace(/在实数集r上/g,'在r上').replace(/的图像与x轴/g,'与x轴').replace(/求(?:该|此)?(?:二次函数|一次函数|函数|抛物线|直线)的/g,'求').replace(/图象/g,'图像').replace(/×/g,'*')
   const m=s.match(/^(?:请|试)?(?:画出|作出|画|作)(?:出)?(?:函数|二次函数|一次函数|抛物线|直线)?(?:y|f\(x\))=([0-9x.+*^/-]+)的?图像$/)
   const found=m?['','',m[1],'画出图像']:s.match(question)
@@ -129,6 +142,12 @@ function solveFunction(raw) {
   const graph=ask.includes('图像')
   const coords=req.includes('交点')
   const solveRoots=/零点|交点/.test(ask)||graph
+  // Keep the original task, not every intermediate fact needed to solve it.
+  // E.g. finding only the vertex must not silently turn into finding roots.
+  const asks=req.match(/顶点(?:坐标)?|对称轴(?:方程)?|零点(?:坐标)?|最大值|最小值|最值/g)||[]
+  if(coords)asks.push('与 x 轴的交点'+(req.includes('交点坐标')?'坐标':''))
+  const asInput=n=>frac(n,d).replace(/\\frac\{(\d+)\}\{(\d+)\}/,'$1/$2')
+  const spec={kind:'function',values:[a,b,c].map(asInput),real,graph,asks,quadratic:!!a}
   if(!a) {
     const root=frac(-c,b),start=frac(c,d)
     steps.push(
@@ -137,7 +156,7 @@ function solveFunction(raw) {
       step('解出横坐标','移项后，怎样把未知数的系数化为一？','把常数项移到另一边，再除以非零的一次项系数。这个横坐标就是零点。','x='+root+'\\quad ('+root+',0)','解得零点为'+readFraction(root)+'，就找到了直线与横轴的交点。')
     )
     if(graph)steps.push(step('用两点画直线','如果两个截距都是零，还能选什么点？','让横坐标分别取零和一，标出两个不同的点。经过它们作直线并向两端延伸。','(0,'+start+'),\\quad (1,'+frac(b+c,d)+')'))
-    return {title:'一次函数与坐标轴',steps,visual}
+    return {lesson:{title:'一次函数与坐标轴',steps,visual},spec}
   }
   const delta=b*b-4*a*c, x=frac(-b,2*a),y=frac(-delta,4*a*d)
   const square=b===0?'x^2':'\\left(x'+(x.startsWith('-')?'+':'-')+x.replace(/^-/,'')+'\\right)^2'
@@ -153,6 +172,17 @@ function solveFunction(raw) {
     {text:'抛物线往哪边开？',waitForTeacher:true},
     {text:'抛物线开口向'+dir+'。',onStart:'show_curve'},
     {text:'它与纵轴相交时，纵坐标是'+readFraction(frac(c,d))+'。'})
+  if(strategy==='vertex'){
+    steps[1]=step('用公式找对称轴','怎样从二次项和一次项系数求对称轴？',
+      '代入对称轴公式。分子是一次项系数的相反数，分母是二次项系数的两倍。',
+      'x=-\\frac{b}{2a}=\\frac{'+frac(-b,d)+'}{2\\times('+frac(a,d)+')}='+x,
+      '用一次项系数的相反数，除以二次项系数的两倍。对称轴的横坐标是'+readFraction(x)+'。')
+    steps[2]=step('代回原式求顶点','已知顶点的横坐标，怎样求纵坐标？',
+      '把对称轴对应的横坐标代入原函数，计算出纵坐标，写成有序数对。',
+      'y_V=f\\left('+x+'\\right)='+y+',\\quad V=\\left('+x+','+y+'\\right)',
+      '把'+readFraction(x)+'代入原函数，顶点的纵坐标是'+readFraction(y)+'。')
+    spec.strategy='vertex'
+  }
   if(optimum) {
     const both=req.includes('最值')||req.includes('最大值')&&req.includes('最小值')
     const exists=both||req.includes(name)
@@ -178,7 +208,8 @@ function solveFunction(raw) {
         const g=gcd(gcd(b,k),2*a),d0=Math.abs(2*a)/g,p0=-b*Math.sign(a)/g,t0=k/g
         const num=(p0||'')+'\\pm '+(t0===1?'':t0)+'\\sqrt{'+q+'}'
         roots='x_{1,2}='+(d0===1?num:'\\frac{'+num+'}{'+d0+'}')
-        words='判别式大于零，代入求根公式。一个根取减号，另一个根取加号。'
+        const radius=(t0===1?'':t0+'倍的')+'根号'+q+(d0===1?'':'再除以'+d0)
+        words='判别式大于零。两个零点关于对称轴对称。从'+readFraction(x)+'出发，向左和向右各走相同的距离。这个距离是'+radius+'。'
       }
       body='判别式为正，求根公式给出两个不同的零点。两者的中点应在对称轴上。'
     }
@@ -196,7 +227,7 @@ function solveFunction(raw) {
   steps[1].plotStage='axis'
   for(const s of steps.slice(2))s.plotStage='vertex'
   if(solveRoots)steps.at(-1).plotStage='roots'
-  return {title:'二次函数的图像与性质',steps,visual}
+  return {lesson:{title:'二次函数的图像与性质',steps,visual},spec}
 }
 function solveFraction(raw){
   const match=raw.match(/^(?:请)?(?:计算|求值|求|算一算)?(\d+)\/(\d+)([+×÷*-])(\d+)\/(\d+)(?:=多少|等于多少|=?|=\?)$/)
@@ -228,14 +259,20 @@ function solveFraction(raw){
       {text:b+'分之'+a+'加'+d+'分之'+c+'，要先统一每一份的大小。'})
     steps[1].speech='接下来，把每条纸带都平均分成'+q+'份。这就是通分。'
   }
-  return {title:'分数的'+word+'法',steps,visual}
+  return {lesson:{title:'分数的'+word+'法',steps,visual},
+    spec:{kind:'fraction',values:[a,b,c,d].map(String),op:op==='*'?'×':op}}
 }
-export function localSolve(text,stage){
+// The validated inputs live outside the lesson. Re-derive them on opening
+// a saved record, including records from before the variation editor existed.
+export function localProblem(text,stage,strategy){
   if(typeof text!=='string'||text.length>1200)return null
   // NFKC turns x², x₂ and x2 into the same string. Only an explicit square
   // is safe here; a bare digit in OCR must be reviewed by the teacher.
   if(/[⁰¹³⁴-⁹₀₂-₉]|(?<![ABCD])₁/i.test(text))return null
   const raw=plain(text)
   if(stage==='小学'&&/x|正方体/i.test(raw))return null
-  return solveCube(raw)||solveFunction(raw)||solveFraction(raw)
+  return solveCube(raw)||solveFunction(raw,strategy)||solveFraction(raw)
+}
+export function localSolve(text,stage){
+  return localProblem(text,stage)?.lesson||null
 }
