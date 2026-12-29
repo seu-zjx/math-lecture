@@ -9,6 +9,7 @@ import {cp,mkdir,mkdtemp,rm} from 'node:fs/promises'
 import {createServer} from 'node:net'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {testTrialSheet} from './records.mjs'
 const {chromium}=createRequire(import.meta.url)('playwright')
 const root=fileURLToPath(new URL('../',import.meta.url))
 const results=join(root,'test-results')
@@ -262,6 +263,7 @@ try{
   }
   assert.deepEqual(errors,[])
   console.log('✓ 宽屏、投影和窄屏布局；无运行错误、无外网请求')
+  await testTrialSheet(browser)
 }catch(e){
   const page=browser?.contexts()[0]?.pages()[0]
   if(page)await page.screenshot({path:join(results,'failure.png'),fullPage:true}).catch(()=>{})

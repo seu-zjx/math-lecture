@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>数境数学 · 教师试讲登记</title>
+<style>
+:root{font:15px/1.62 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7fc;color:#19213c;--blue:#5146c7;--line:#dfe4ed;--note:#53627d;--green:#087167}
+*{box-sizing:border-box}body,p,h1,h2,h3{margin:0}body{padding-bottom:45px}main,.top{width:min(1130px,94vw);margin:auto}header{background:white;border-bottom:1px solid var(--line)}.top,.row,.actions,.bar,.top>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top,.row{justify-content:space-between}.top{padding:15px 0}.brand{font-size:19px;color:#211e55;font-weight:700}.brand b{width:33px;height:33px;background:var(--blue);color:white;text-align:center;line-height:33px;border-radius:10px}.brand span{color:var(--note);font-size:15px;font-weight:500;border-left:1px solid var(--line);padding-left:12px}
+button,textarea,input,select{font:inherit}button{font-weight:550;font-size:14px;cursor:pointer;background:white;border:1px solid var(--line);padding:7px 14px;border-radius:9px;color:#404965}button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}button.primary,button.primary:hover{background:var(--blue);border-color:var(--blue);color:white}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus,textarea:focus,select:focus{outline:2px solid #867df2;outline-offset:1px}
+main>h1{font-size:26px;line-height:1.4;margin-top:25px}main>p{margin:6px 0 16px}p,.note{color:var(--note);font-size:14px}.panel{border:1px solid var(--line);background:white;border-radius:16px;padding:20px;min-width:0}#stage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#stage button{display:block;text-align:left;font-weight:500;padding:14px 18px;border-radius:13px;font-size:14px}#stage b{font-size:17px}#stage button.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue);color:var(--blue)}progress{display:block;width:100%;height:7px;margin:9px 0;accent-color:var(--green)}#stage small{font-size:13px;color:var(--note)}
+.grid{display:grid;grid-template-columns:260px 1fr;gap:15px;margin-top:16px}h2{font-size:18px;line-height:1.4}h3{font-size:15px;margin:16px 0 6px}.numbers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 10px}.numbers button{padding:8px 2px;font-variant-numeric:tabular-nums}.numbers .done{color:#01685e;background:#e0f7ef;border-color:#b9e5dc}.numbers .partial{color:#94500d;background:#fff4da;border-color:#f6d8a9}.numbers .on{outline:2px solid var(--blue);outline-offset:1px}
+aside hr,section hr{border:none;border-top:1px solid var(--line);margin:18px 0}.counts{display:grid;gap:7px;margin-top:12px;font-size:14px;color:var(--note)}.counts b{font-size:16px;color:#202749}.counts>div:last-child{padding-top:9px;border-top:1px solid var(--line)}
+#itemState{font-size:13px;padding:3px 10px;background:#edf0fa;border-radius:7px;color:var(--note)}#itemState.done{color:var(--green);background:#e4f7f3}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:13px}.wide{grid-column:1/-1}.fields label{color:#37405e;font-size:14px;font-weight:550;min-width:0}.fields select,.fields input,.fields textarea{font-weight:400;display:block;background:white;color:#202946;width:100%;border:1px solid #d4dbea;border-radius:8px;padding:8px 10px;margin-top:4px;min-height:40px}.fields textarea{resize:vertical}.checks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}.checks select{padding:8px 4px}.bar{gap:5px;flex-wrap:nowrap}.bar input{flex:1;min-width:60px}.bar button{flex:none;margin-top:4px}
+.help{background:#f5f6fb;border-radius:9px;padding:11px 13px;margin:14px 0;color:var(--note)}.help.warning{background:#fff4df;color:#854411}.help.good{background:#e5f6f1;color:var(--green)}.bottom{margin-top:15px}.bottom p{margin-top:6px}.legend{font-size:13px}.sectionline{margin-bottom:9px}.actions{gap:8px}#io{font-size:13px;min-height:1.5rem;margin:6px 0 0;color:var(--blue)}#print{display:none}#notice{overflow-wrap:anywhere}.number{font-variant-numeric:tabular-nums}
+@media(max-width:900px){.grid{grid-template-columns:1fr}aside>.numbers{grid-template-columns:repeat(10,1fr)}aside .counts{grid-template-columns:repeat(3,1fr);gap:10px}aside .counts>div:last-child{padding-top:0;border:0}aside .counts b{font-size:14px}#stage button{padding:11px 12px}.panel{padding:16px}aside hr{margin:11px 0}.checks{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.top{gap:8px}.brand{font-size:17px}.top button{font-size:13px;padding:7px 10px}main>h1{font-size:23px}#stage{gap:7px}#stage button{padding:10px}#stage b{font-size:15px}#stage small{font-size:12px}#stage .row{gap:2px}aside>.numbers{grid-template-columns:repeat(5,1fr)}.grid{gap:9px;margin-top:10px}.panel{padding:14px}.fields{grid-template-columns:1fr;gap:9px}.checks{grid-template-columns:repeat(2,1fr)}aside .counts{grid-template-columns:repeat(2,1fr)}.row{gap:6px}button{padding:8px 10px}.bottom button{margin-bottom:6px}#notice{max-width:100%}}
+@media(max-width:600px){.grid>section{order:-1;scroll-margin-top:12px}}
+@page{size:A4 landscape;margin:11mm}
+@media print{
+ :root{font:10pt/1.4 "Microsoft YaHei","PingFang SC",sans-serif;background:white;color:black}
+ body{padding:0}header,main{display:none}#print{display:block}article{break-after:page}article:last-child{break-after:auto}article h2{font-size:16pt}article p{margin:2mm 0;color:#333;font-size:10pt}table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9pt}th,td{border:1px solid #555;padding:1.6mm 2mm;white-space:pre-wrap;overflow-wrap:anywhere}th{text-align:left}td{height:13mm;line-height:1.3}tr{break-inside:avoid}.blind td{height:10.6mm}.blind tbody td:not(:last-child){text-align:center}.blind thead th:not(:last-child){text-align:center}
+}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="brand"><b>数</b>数境数学 <span>教师试讲登记</span></div>
+<div class="actions"><button id="load">接着填写</button><input hidden type="file" id="file" accept=".json,application/json"><button id="printRows">打印题表</button><button class="primary" id="save">导出记录</button></div></div></header>
+<main>
+<h1>三学段真题试讲</h1>
+<p>每学段 10 道，至少 5 道应在开发后首次上传。只填匿名编号，不放原图、师生姓名或密钥。数据仅在本页内存，关闭前请导出，下次选「接着填写」打开记录。</p>
+<div id="stage" role="group" aria-label="选择学段"></div>
+<p id="io" role="status"></p>
+<div class="grid">
+<aside class="panel">
+  <h2 id="groupTitle"></h2>
+  <div class="numbers" id="numbers" role="group" aria-label="选择题号"></div>
+  <p class="legend">绿色为已登记，浅黄为待补充。</p>
+  <h3>选题提示</h3><p id="topics"></p>
+  <hr><h2>全部学段</h2><div class="counts" id="totals"></div>
+  <hr><p>计时从开始上传到能投屏。若转人工，记录作出决定所用的时间，单列统计，不计入能投屏用时。</p>
+</aside>
+<section class="panel">
+  <div class="row sectionline"><h2 id="key"></h2><span id="itemState"></span></div>
+  <div class="fields" id="form">
+    <label>本机样本代号或匿名题目摘要<input id="ref" maxlength="120" placeholder="如：数形 07 · 抛物线与横轴交点" autocomplete="off"></label>
+    <label>开发后首次上传？<select id="fresh"><option value="">请选择</option><option>是</option><option>否</option></select></label>
+    <label>知识点与实际采用的解法<input id="method" maxlength="180" placeholder="如：二次函数 · 配方法" autocomplete="off"></label>
+    <div><label for="minutes">用时（分钟）</label><div class="bar"><input id="minutes" type="number" min="0" max="1440" step="0.1" placeholder="填分钟或计时"><button type="button" id="timer">开始计时</button></div></div>
+    <label class="wide">识题修正、读音问题与教师改动<textarea id="changes" rows="2" maxlength="420" placeholder="无改动可留空。记录错误、如何修正或转人工的具体原因。"></textarea></label>
+    <div id="checks" class="wide checks"></div>
+    <label class="wide">本题结论<select id="result"><option value="">尚未决定</option><option>确认后可直接用</option><option>修改后可用</option><option>转人工</option></select></label>
+  </div>
+  <p class="help" id="notice" role="status"></p>
+  <div class="row"><span class="note" id="where"></span><div class="actions"><button id="prev">上一题</button><button id="next" class="primary">下一题</button></div></div>
+</section>
+</div>
+<section class="panel bottom"><div class="row"><h2>另做一次教师盲听</h2><button id="printBlind">打印 3 份盲听表</button></div>
+<p>小、初、高各抽 4 句，共 12 组。组织者准备同一讲稿的系统语音与候选音色，随机安排 A/B 顺序，另存对应关系。3 位教师在同一间教室用同一音箱独立听评。此页只提供空表，不合成或上传音频。</p>
+<p>对照目标：自然度、清晰度、停顿、课堂适用性四项平均分分别至少 4 分；36 次选择中，至少 27 次更愿意使用候选音色。数学读错、配图错误或提前泄题仍须单独处理。</p>
+</section>
+</main><div id="print"></div>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const grades=['小学','初中','高中'],topics=['分数、行程与面积。加入单位、图示和题目条件不全的例子。','方程、函数与几何证明。加入负号、指数或标注不清的例子。','函数、空间几何与解析几何。加入定义域受限或图形不唯一的例子。']
+const checks={math:'推导与答案',level:'课程范围',image:'图形关系',voice:'数学读音',reveal:'揭示时机'}
+const outcomes=['确认后可直接用','修改后可用','转人工']
+const axes=Object.keys(checks)
+for(const id of axes){
+ const label=document.createElement('label'),select=document.createElement('select')
+ label.textContent=checks[id];select.id=id
+ for(const x of ['','通过','已修正','未解决',...(['image','voice','reveal'].includes(id)?['不适用']:[])] )select.add(new Option(x||'待核对',x))
+ label.append(select);$('checks').append(label)
+}
+const fields=Array.from($('form').querySelectorAll('input,select,textarea'))
+const blank=()=>Object.fromEntries(fields.map(f=>[f.id,'']))
+let rows=Array.from({length:30},blank),index=0,dirty=false,started=0,interval=0
+const key=n=>grades[Math.floor(n/10)]+' '+String(1+n%10).padStart(2,'0')
+function problem(r){
+ const status=axes.map(k=>r[k])
+ if(status.includes('未解决')&&r.result!==outcomes[2])return '有尚未解决的问题，不能判为可用。请修正后复测，或转人工并写明原因。'
+ if(status.includes('已修正')&&r.result===outcomes[0])return '有过修正，请选「修改后可用」，并记录改动。'
+ if(!r.ref.trim()||!r.method.trim()||!r.fresh)return '补全匿名代号、是否首次上传和解法。若未能生成，请写明转人工采用的方法。'
+ if(r.minutes===''||!Number.isFinite(+r.minutes)||+r.minutes<0||+r.minutes>1440)return '请填写 0–1440 之间的用时，单位为分钟。'
+ if(!r.result)return '请选本题结论。'
+ if(r.result!==outcomes[2]&&status.includes(''))return '可用的题目需要核对全部五项。未涉及图形、语音或揭示时机时可选「不适用」。'
+ if(r.result!==outcomes[0]&&!r.changes.trim())return '请写明修改或转人工的原因。'
+ return ''
+}
+function status(r){return !problem(r)?'done':Object.values(r).some(Boolean)?'partial':''}
+const completed=list=>list.filter(r=>!problem(r))
+const part=g=>rows.slice(g*10,g*10+10)
+function refresh(){
+ const group=Math.floor(index/10)
+ for(const [i,b] of [...$('stage').children].entries()){
+   const ok=completed(part(i)),fresh=ok.filter(r=>r.fresh==='是').length
+   b.classList.toggle('on',i===group);b.setAttribute('aria-pressed',String(i===group))
+   b.querySelector('span').textContent=ok.length+' / 10'
+   b.querySelector('small').textContent='首次上传 '+fresh+' 题'+(fresh>=5?' · 已达标': ' · 还需 '+(5-fresh)+' 题')
+   b.querySelector('progress').value=ok.length
+ }
+ const ok=completed(rows),times=ok.filter(r=>r.result!==outcomes[2]).map(r=>+r.minutes)
+ $('totals').replaceChildren()
+ for(const [name,value] of [['登记完整',ok.length+' / 30'],...outcomes.map(name=>[name,ok.filter(r=>r.result===name).length+' 题']),['平均备课时间',times.length?(times.reduce((a,b)=>a+b,0)/times.length).toFixed(1)+' 分钟':'—']]){
+   const node=document.createElement('div'),b=document.createElement('b')
+   node.className='row';node.textContent=name;b.textContent=value;node.append(b);$('totals').append(node)
+ }
+ for(const [j,b] of [...$('numbers').children].entries()){
+   const i=10*group+j,done=status(rows[i])
+   b.className=done+(index===i?' on':'');b.setAttribute('aria-pressed',String(index===i))
+   b.setAttribute('aria-label',key(i)+' · '+(done==='done'?'完整':done?'待补充':'空白'))
+ }
+ const err=problem(rows[index]),s=status(rows[index])
+ $('itemState').textContent=started?'计时中':s==='done'?'登记完整':s?'待补充':'空白'
+ $('itemState').className=started?'':s
+ $('notice').textContent=started?'计时中。到可投屏或决定转人工时点「停止」。':err||'本题已计入统计。换题会保留本页内容，关闭前请导出。'
+ $('notice').className='help '+(started?'':!err?'good':s?'warning':'')
+ $('prev').disabled=index===0||!!started;$('next').disabled=index===29||!!started
+ for(const b of document.querySelectorAll('#numbers button, #stage button,#load,#save,#printRows,#printBlind'))b.disabled=!!started
+ $('minutes').disabled=!!started
+ $('where').textContent='第 '+(index+1)+' / 30 题'
+}
+function go(n,focusForm=false){
+ if(started||n<0||n>=30)return
+ index=n;const group=Math.floor(n/10)
+ $('groupTitle').textContent=grades[group]+'试讲题'
+ $('topics').textContent=topics[group];$('key').textContent=key(n)
+ $('ref').placeholder=['如：计算 01 · 分数相加','如：数形 07 · 抛物线与横轴交点','如：几何 03 · 正方体线面角'][group]
+ $('method').placeholder=['如：异分母加法 · 先通分','如：二次函数 · 配方法','如：线面角 · 作射影'][group]
+ for(const f of fields)f.value=rows[n][f.id]
+ refresh()
+ if(focusForm&&matchMedia('(max-width:600px)').matches)$('key').closest('section').scrollIntoView()
+}
+for(const [g,grade] of grades.entries()){
+ const b=document.createElement('button')
+ b.innerHTML='<div class="row"><b>'+grade+'</b><span></span></div><progress max="10" aria-label="'+grade+'进度"></progress><small></small>'
+ b.onclick=()=>go(g*10+(Math.max(0,part(g).findIndex(r=>problem(r)))));$('stage').append(b)
+}
+for(let j=0;j<10;j++){
+ const b=document.createElement('button')
+ b.textContent=String(j+1).padStart(2,'0');b.onclick=()=>go(10*Math.floor(index/10)+j,true)
+ $('numbers').append(b)
+}
+function change(){
+ rows[index]=Object.fromEntries(fields.map(f=>[f.id,f.value]))
+ dirty=true;$('io').textContent='本页有未导出的改动。';refresh()
+}
+for(const f of fields)f.oninput=change
+$('prev').onclick=()=>go(index-1,true)
+$('next').onclick=()=>go(index+1,true)
+$('timer').onclick=()=>{
+ if(!started){
+   started=Date.now()
+   const tick=()=>{const t=Math.floor((Date.now()-started)/1000);$('timer').textContent='停止 '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+   interval=setInterval(tick,500);tick();refresh()
+ }else{
+   clearInterval(interval)
+   $('minutes').value=Math.max(.1,(Date.now()-started)/60000).toFixed(1)
+   $('timer').textContent='开始计时';started=0;change()
+ }
+}
+$('save').onclick=()=>{
+ const snapshot={version:'math-lecture-trials-v1',savedAt:new Date().toISOString(),rows}
+ const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'})
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob)
+ a.download='数学试讲登记-'+snapshot.savedAt.replace(/\D/g,'').slice(0,14)+'.json'
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ $('io').textContent='已请求导出全部 30 个位置（含未完成项）。请确认下载成功并妥善保管。'
+ dirty=false
+}
+$('load').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+ const file=$('file').files[0];$('file').value=''
+ if(!file||started)return
+ try{
+   if(file.size>1000000)throw Error()
+   const doc=JSON.parse(await file.text())
+   if(doc.version!=='math-lecture-trials-v1'||!Array.isArray(doc.rows)||doc.rows.length!==30)throw Error()
+   const list=doc.rows.map(r=>{
+     const obj=blank()
+     for(const f of fields){
+       const v=r[f.id]
+       if(typeof v!=='string'||v.length>(f.maxLength>0?f.maxLength:18))throw Error()
+       if(f.tagName==='SELECT'&&![...f.options].some(o=>o.value===v))throw Error()
+       if(f.id==='minutes'&&v&&!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v))throw Error()
+       obj[f.id]=v
+     }
+     return obj
+   })
+   if(started||dirty&&!confirm('本页还有未导出的修改。要用导入记录替换吗？'))return
+   rows=list;dirty=false;go(Math.max(0,rows.findIndex(r=>problem(r))))
+   $('io').textContent='已恢复 '+completed(rows).length+' 条完整记录，未完成项也已保留。'
+ }catch{$('io').textContent='文件格式不符。请选择用本页导出的 JSON，当前填写保留。'}
+}
+window.addEventListener('beforeunload',e=>{if(dirty||started){e.preventDefault();e.returnValue=''}})
+function add(root,tag,txt){
+ const el=document.createElement(tag);el.textContent=txt||'';root.append(el);return el
+}
+function sheets(blind){
+ $('print').replaceChildren()
+ for(let j=0;j<3;j++){
+   const page=add($('print'),'article')
+   page.className=blind?'blind':''
+   add(page,'h2',blind?'数境数学 · 匿名盲听表 '+(j+1):grades[j]+' · 单题试讲登记')
+   add(page,'p',blind?'同一教室、同一音箱，按主持人随机顺序听。依次填 4 项：自然度 / 清晰度 / 停顿 / 课堂适用性，各 1–5 分。最后圈选更适合直接上课的一款。':'日期：____________　设备：_________________　开发后首次上传至少 5 题。只填匿名编号。未解决的问题按转人工记录，不算可直接用。')
+   const table=add(page,'table')
+   const heads=blind?['组号','A · 四项得分','B · 四项得分','偏好','听错的数字、符号或停顿问题']:['编号','匿名摘要 / 首次上传','知识点与解法','教师改动 / 失败原因','推导、学段、图形、读音、时机','分钟','结论']
+   const widths=blind?[9,22,22,10,37]:[6,18,17,21,20,6,12]
+   const head=add(add(table,'thead'),'tr')
+   for(const [i,title] of heads.entries())add(head,'th',title).style.width=widths[i]+'%'
+   const body=add(table,'tbody')
+   for(let i=0;i<(blind?12:10);i++){
+     const r=rows[j*10+i],tr=add(body,'tr')
+     const values=blind?[String(i+1).padStart(2,'0'),'___ / ___ / ___ / ___','___ / ___ / ___ / ___','A　 B','']:[key(j*10+i),[r.ref,r.fresh?'首次：'+r.fresh:''].filter(Boolean).join('\n'),r.method,r.changes,axes.map(k=>r[k]||'—').join(' / '),r.minutes,problem(r)?(status(r)?'待补充':''):r.result]
+     for(const v of values)add(tr,'td',v)
+   }
+   add(page,'p',blind?'1 分：听不懂或频繁打断。3 分：可理解但需补充。5 分：可直接上课。不要填写教师姓名或公开音色来源。':'登记完整：'+completed(part(j)).length+'/10　其中首次上传：'+completed(part(j)).filter(r=>r.fresh==='是').length+' 题。长文本以本机导出的 JSON 记录为准。')
+ }
+}
+$('printRows').onclick=()=>{sheets(false);window.print()}
+$('printBlind').onclick=()=>{sheets(true);window.print()}
+window.addEventListener('beforeprint',()=>{if(!$('print').children.length)sheets(false)})
+window.addEventListener('afterprint',()=>$('print').replaceChildren())
+go(0)
+</script></body></html>
