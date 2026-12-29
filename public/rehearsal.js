@@ -8,6 +8,9 @@ const cueNames={show_perpendicular:'作垂线',show_projection:'画射影',show_
 const units=n=>n<1024*1024?Math.ceil(n/1024)+' KB':(n/1024/1024).toFixed(1)+' MB'
 
 export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,settings,save,refresh}){
+  // A background key check may finish while the teacher is reading the estimate.
+  // Never change a local rehearsal into a paid one behind the open dialog.
+  const allowCloud=settings().useCloud&&settings().health==='ready'
   modal('语音备课',`<div class="segment prepTabs">
     <button id="scriptTab" class="on">逐句试听</button>
     <button id="offlineTab">全题离线</button>
@@ -15,7 +18,7 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
   <section id="scriptPanel">
     <select id="scriptStep" aria-label="选择讲稿步骤"></select>
     <details class="scriptBoard"><summary>对照本步板书与提问</summary><div id="scriptBoard"></div></details>
-    <p>下方是实际朗读稿。可改读音或设置提问停顿，不改原板书。${settings().useCloud&&settings().health==='ready'?'在线试听将发送本句，可能产生费用。':''}</p>
+    <p>下方是实际朗读稿。可改读音或设置提问停顿，不改原板书。${allowCloud?'在线试听将发送本句，可能产生费用。':''}</p>
     <div id="sentences"></div>
     <div class="actions">
       <button id="resplit" class="light">按标点拆句</button>
@@ -87,7 +90,7 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
         const text=field.value.trim(),warning=checkSpoken(text)
         if(warning)return error(warning)
         active=i
-        preview.start([{text}])
+        preview.start([{text,allowCloud}])
       }
     }
   }
@@ -125,11 +128,13 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
 
   function update(){
     const queue=plan(lesson,0,'continuous')
-    const info=inventory(queue,providers(settings()),files)
+    const prefs=settings()
+    const choices=providers(allowCloud?prefs:{...prefs,health:'unverified'})
+    const info=inventory(queue,choices,files)
     const {ready,total,review,bytes,jobs,chars,target}=info
     $('offlineTitle').textContent=(ready===total?'离线已就绪':'离线语音')+' · '+ready+' / '+total+' 段'
     $('offlineProgress').max=total;$('offlineProgress').value=ready
-    const source=target?target.label+' · 待合成 '+jobs.size+' 段，约 '+chars+' 字。':'缺少可合成音频的语音服务。'
+    const source=target?'目标音色：'+target.label+' · 待合成 '+jobs.size+' 段，约 '+chars+' 字。':'缺少可合成音频的语音服务。'
     $('offlineDetails').textContent=source+' 已占用 '+units(bytes)+'。'+(target?.api==='voice'?'合成将向 DeepSeek 发送缺少的朗读稿，可能产生费用。':'')+
       (review?' 有 '+review+' 段未核对，请先在「逐句试听」中确认。':'')
     $('prepare').disabled=!job&&(!jobs.size||review>0)
@@ -178,7 +183,7 @@ export function openRehearsal({dialog,modal,lesson,step,esc,renderStep,audio,set
         }catch(e){
           signal.throwIfAborted()
           failures.set(key,{item,message:e.message})
-          if(['auth','balance','permission','rate_limit','network','timeout','upstream'].includes(e.code))break
+          if(['auth','balance','permission','rate_limit','network','timeout','upstream','native'].includes(e.code))break
         }
         signal.throwIfAborted()
         update()

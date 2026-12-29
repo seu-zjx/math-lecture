@@ -148,11 +148,11 @@ function renderGraph(svg, params, stage, viewport, hideCurve) {
   axes.push(label(xx,xy,'x',axis,16,axisText),label(yx,yy,'y',axis,16,axisText))
   taken.push(box(xx,xy,8,9),box(yx,yy,8,9),box(w-6,oy,8,5),box(ox,6,5,6))
   const points=[]
-  if(stage>=1){
+  if(stage!=='curve'){
     if(a) axes.push(line(X(x),3,X(x),h-2,'#e88d30',1.4,'stroke-dasharray="5 5"'))
-    const same=stage>=2&&roots.length===1
-    if(!same) points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+ '('+number(x)+', '+number(y)+')'])
-    if(stage>=2){
+    const same=stage==='roots'&&roots.length===1
+    if(!same&&stage!=='axis') points.push([X(x),Y(y),orange,(a?'顶点 ':'纵轴交点 ')+ '('+number(x)+', '+number(y)+')'])
+    if(stage==='roots'){
       if(!roots.length)pin(w/2,0,axis,a?'无实根':c?'无零点':'任意实数都是零点')
       for(const z of roots)points.push([X(z),oy,green,(same&&a?'切点 ':'')+'('+number(z)+', 0)'])
     }
@@ -195,7 +195,8 @@ function renderGraph(svg, params, stage, viewport, hideCurve) {
 export function mountPlot(el,visual,step=0,onVariant=()=>{}){
   const original=['a','b','c'].map(k=>Number(visual[k]) || 0)
   const params=original.slice()
-  let stage=Number(step)||0,cue='',variant=false
+  const defaultStage=n=>n>=2?'roots':n>=1?'vertex':'curve'
+  let stage=defaultStage(step),cue='',variant=false
   const root=document.createElement('div')
   root.className='ml-plot'
   root.innerHTML='<style>'+style+'</style><div class="mp-head"><span class="mp-eq"></span><span class="mp-edit" hidden>变式</span>'+
@@ -252,6 +253,6 @@ export function mountPlot(el,visual,step=0,onVariant=()=>{}){
   update()
   return {
     destroy(){ro.disconnect();root.remove()},
-    setStep(n,action=''){stage=Number(n)||0;cue=action;update()}
+    setStep(n,action='',markers=defaultStage(n)){stage=markers;cue=action;update()}
   }
 }

@@ -230,16 +230,17 @@ function setTab(name){
 function renderStep(s){
  return '<div>'+rich(s.body)+'</div>'+(s.formula?'<div class="formula">'+math(s.formula,true)+'</div>':'')
 }
+function openingCue(cue){
+ return cue==='show_wholes'?cue:cue==='show_coefficient'?'hide_curve':cue==='show_perpendicular'?'hide_construction':''
+}
 function showStep(n,item=null){
  if(!lesson||n<0||n>=lesson.steps.length)return
  if(!item)stopVoice()
  const hint=item?item.hint:$('voiceMode').value==='hint'
  const opening=hint||project&&!item?plan(lesson,n)[0]:null
- const first=opening?.cue
- const initial=first==='show_wholes'?first:first==='show_coefficient'?'hide_curve':''
- const cue=item?.cue||((hint||project&&!item)&&initial)||''
+ const cue=item?.cue||openingCue(opening?.cue)
  const hold=item?item.holdBoard:project&&opening?.holdBoard
- covered=!!hint||!!hold||['show_wholes','hide_curve','show_coefficient','show_perpendicular'].includes(cue)
+ covered=!!hint||!!hold||['show_wholes','hide_curve','show_coefficient','hide_construction','show_perpendicular'].includes(cue)
  const keepPen=item&&n===step&&drawing
  step=n;setPen(keepPen||false)
  const steps=lesson.steps
@@ -247,7 +248,7 @@ function showStep(n,item=null){
  out('steps',steps.map((s,i)=>{
  const active=i===step,done=i<step
  const title=project&&i>n||active&&(hint||hold)?'第 '+(i+1)+' 步':s.title
- const prompt=hint?s.hint:hold&&item?.waitForTeacher?item.text:cue==='show_wholes'?'这两条纸带一样长吗？':cue==='show_perpendicular'?'垂足在哪里？':s.hint
+ const prompt=hint?s.hint:hold&&item?.waitForTeacher?item.text:cue==='show_wholes'?'这两条纸带一样长吗？':['hide_construction','show_perpendicular'].includes(cue)?'垂足在哪里？':s.hint
  const body=active&&!covered?renderStep(s):''
  const question=prompt?'<div class="hint">'+ico('lightbulb')+'<span>'+rich(prompt)+'</span></div>':''
  const reveal=covered?'<button class="speak reveal" data-do="reveal">显示本步板书</button>':''
@@ -257,7 +258,8 @@ function showStep(n,item=null){
  const target=$('steps').querySelector('.active')
  const top=target.getBoundingClientRect().top-$('steps').getBoundingClientRect().top
  if(top<0||top+target.offsetHeight>$('steps').clientHeight)$('steps').scrollTop+=top-6
- display?.setStep(hint||hold?Math.max(0,n-1):n,cue)
+ const shown=hint||hold||cue==='hide_construction'?Math.max(0,n-1):n
+ display?.setStep(shown,cue,steps[shown].plotStage)
  if(!display){
    out('scene','<div class="blackboard">'+steps.slice(0,covered?n:n+1).map((s,i)=>'<section><h3>'+(i+1)+'. '+rich(s.title)+'</h3>'+renderStep(s)+'</section>').join('')+(covered?'<h3>'+rich(steps[n].hint||'请先思考')+'</h3>':'')+'</div>')
    const bb=$('scene').firstElementChild;bb.scrollTop=bb.scrollHeight
@@ -416,8 +418,8 @@ function speak(){
  if(player.state==='failed')return player.replay()
  const queue=plan(lesson,step,$('voiceMode').value)
  const first=queue[0]
- if(first?.hint||first?.holdBoard||['show_coefficient','show_wholes'].includes(first?.cue))
-   showStep(step,first.cue==='show_coefficient'?{...first,cue:'hide_curve'}:first)
+ const cue=openingCue(first?.cue)
+ if(first?.hint||first?.holdBoard||cue)showStep(step,{...first,cue})
  player.start(queue)
 }
 function rehearse(){
@@ -638,4 +640,4 @@ if(!initialLevel) {
 api('status').then(async s=>{
  apple=s.apple;nativeVoice=s.nativeVoice||'';setEngine(s.health)
  if(s.health==='unverified'&&!busy&&!dlg.open)try{setEngine((await api('check',{})).health)}catch{}
-}).catch(()=>notice('未连接本机服务，请双击「启动数学工作台.command」启动。'))
+}).catch(()=>notice('未连接本机服务，请运行「启动数学工作台」后刷新页面。'))

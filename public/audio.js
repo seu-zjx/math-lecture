@@ -105,7 +105,7 @@ export function createAudio({api,settings,notify}){
     }
     return blob
   }
-  async function* sources({text},signal,preparing){
+  async function* sources({text,allowCloud=true},signal,preparing){
     const prefs=settings(),choices=providers(prefs)
     const {lessonId,rate}=prefs
     // A saved or already played clip always wins over a new network call.
@@ -119,7 +119,7 @@ export function createAudio({api,settings,notify}){
     }
     for(const provider of choices){
       const cloud=provider.api==='voice'
-      if(!provider.available||cloud&&Date.now()<retryAfter)continue
+      if(!provider.available||cloud&&(!allowCloud||Date.now()<retryAfter))continue
       const key=clipKey(provider,text)
       if(memory.has(key))continue
       preparing(provider.label)

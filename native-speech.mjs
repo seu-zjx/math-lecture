@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {validWave} from './api.mjs'
+import {ServiceError,validWave} from './api.mjs'
 
 const run=promisify(execFile)
 export const nativeVoice=({darwin:'mac-tingting-190',win32:'windows-zh-CN'})[process.platform] || ''
@@ -52,6 +52,6 @@ export async function nativeSpeech(raw,signal){
     return data
   }catch{
     signal?.throwIfAborted()
-    throw Error('本机合成未完成，请检查系统普通话语音包或使用浏览器朗读。')
+    throw new ServiceError('native','本机合成未完成，请检查系统普通话语音包或使用浏览器朗读。',503)
   }
 }

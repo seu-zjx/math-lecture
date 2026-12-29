@@ -191,6 +191,11 @@ function solveFunction(raw) {
     if(steps.length<5)steps.push(step('把交点转成方程','图像与横轴相交处的纵坐标是多少？',reason,equation+',\\quad \\Delta='+b**2+'-4\\times('+a+')\\times('+c+')='+delta,reason+'计算一次项系数的平方，减去四倍的二次项系数与常数项的积，结果是'+readFraction(String(delta))+'。'))
     steps.push(step(coords?'给出交点坐标':'确定实数零点','从图像与横轴的相对位置可以判断有几个交点？',body+(graph?'配合顶点和对称轴核对抛物线的形状。':''),roots,words))
   }
+  // Reading the vertex is not permission to label the roots. An optional
+  // extremum step may come between them, so don't infer this from step count.
+  steps[1].plotStage='axis'
+  for(const s of steps.slice(2))s.plotStage='vertex'
+  if(solveRoots)steps.at(-1).plotStage='roots'
   return {title:'二次函数的图像与性质',steps,visual}
 }
 function solveFraction(raw){

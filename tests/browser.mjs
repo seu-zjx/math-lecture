@@ -45,7 +45,7 @@ try{
   wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34)
   wave.write('data',36);wave.writeUInt32LE(wave.length-44,40)
   wave.writeInt16LE(100,44)
-  let online=false,failAt=-1
+  let online=false,failAt=-1,pendingCheck
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('**/*',async route=>{
     const req=route.request()
@@ -55,14 +55,17 @@ try{
     const key=url.pathname.slice(5)
     const ok=json=>route.fulfill({json})
     const problem=(code,error,status=422)=>route.fulfill({status,json:{error,code,health:online?'ready':'empty'}})
-    if(key==='status')return ok({app:'math-lecture',health:online?'ready':'empty',nativeVoice:'test-zh'})
+    if(key==='status')return ok({app:'math-lecture',health:pendingCheck?'unverified':online?'ready':'empty',nativeVoice:'test-zh'})
     const data=req.postDataJSON()
     sent.push({key,data})
     if(key==='native-speech'||key==='voice'){
       if(sent.length===failAt)return problem('format','语音接收不完整。')
       return route.fulfill({contentType:'audio/wav',body:wave})
     }
-    if(key==='check')return ok({health:'ready',flash:true})
+    if(key==='check'){
+      if(pendingCheck)await pendingCheck.promise
+      return ok({health:'ready',flash:true})
+    }
     if(key==='read')return problem('balance','账户余额不足。',402)
     if(key==='solve')return ok({title:'模拟解题',steps:['f⁻¹(x)','先代入。','再检查。'].map((speech,i)=>({
       speech,body:'第 '+(i+1)+' 步',hint:'请估计结果。',formula:i===2?'x=8':'',title:'分析'
@@ -100,8 +103,13 @@ try{
   assert.equal(await $('.strip b').count(),48)
   assert.match(await $('.step.active .formula').innerText(),/13/)
   await solve('初中','已知二次函数 y=-x²+6x-5，求顶点坐标、对称轴和零点。')
+  await click('[data-step="1"]')
+  assert.doesNotMatch(await $('.mp-view').textContent(),/顶点/)
   await click('[data-step="2"]')
   await $('.mp-view').filter({hasText:'顶点 (3, 4)'}).waitFor()
+  assert.doesNotMatch(await $('.mp-view').textContent(),/\([15], 0\)/)
+  await click('[data-step="4"]')
+  assert.match(await $('.mp-view').textContent(),/\(1, 0\).*\(5, 0\)/)
   await click('#clear');await $('#question').fill('二次函数 y=x2+1，求顶点。')
   await click('#solve')
   assert.match(await $('#message').innerText(),/核对 x2/)
@@ -155,7 +163,10 @@ try{
   await click('.mp-reset');await click('#voice');await state('ended')
   assert.equal(await $('.mp-view path[stroke]').count(),1)
   await open(0);await $('#voiceMode').selectOption('continuous')
-  await click('#cast');await click('[data-step="1"]');await click('#voice')
+  await click('#cast');await click('[data-step="1"]')
+  assert.doesNotMatch(await $('.cube-scene').getAttribute('aria-label'),/垂线|射影/)
+  assert.equal(await $('.step.active .formula').count(),0)
+  await click('#voice')
   await $('.cube-scene[aria-label*="垂线"]:not([aria-label*="射影"])').waitFor()
   await state('waiting')
   assert.equal(await $('#count b').innerText(),'2')
@@ -198,7 +209,24 @@ try{
   await close()
   console.log('✓ 失败句重试、断网读库、改一句只重建一句、删除联动')
 
-  online=true;await page.reload();await $('#engine').filter({hasText:'密钥已验证'}).waitFor()
+  online=true
+  pendingCheck=Promise.withResolvers()
+  const verifying=page.waitForRequest(req=>req.url()===site+'/api/check')
+  await page.reload();await verifying
+  await click('#rehearse');await click('#offlineTab')
+  await $('#offlineDetails').filter({hasText:'系统中文'}).waitFor()
+  const localEstimate=sent.length
+  pendingCheck.resolve();pendingCheck=null
+  await $('#engine').filter({hasText:'密钥已验证'}).waitFor()
+  await click('#scriptTab');await click('[data-listen="0"]')
+  await $('#scriptFeedback').filter({hasText:'试听结束'}).waitFor()
+  await click('#offlineTab');await click('#prepare')
+  await $('#offlineInfo').filter({hasText:'已保存本题'}).waitFor()
+  assert.ok(sent.length>localEstimate)
+  assert.ok(sent.slice(localEstimate).every(x=>x.key==='native-speech'))
+  await close()
+  console.log('✓ 后台验证成功也不会把已打开的本地试听、离线准备改为在线合成')
+
   await click('header [data-do=settings]');await click('.checks summary')
   const before=sent.length
   await click('#checkAll');await $('#probe-voice[data-state=ok]').waitFor()
