@@ -304,7 +304,7 @@ dialog.rehearsal{max-width:min(630px,94vw)}
 .scriptBoard{font-size:14px;margin:12px 0;color:#4d5874}
 .scriptBoard summary{cursor:pointer;color:var(--main)}
 #scriptBoard{padding:10px;background:var(--pale);border-radius:9px;margin-top:8px}
-#sentences{max-height:43dvh;overflow:auto;padding-right:3px;scrollbar-width:thin}
+#sentences{max-height:clamp(40dvh,90dvh - 360px,56dvh);overflow:auto;padding-right:3px;scrollbar-width:thin}
 .sentence{padding:12px 14px;border:1px solid var(--border);border-radius:11px;margin-top:10px}
 .sentence textarea{font-size:15px;padding:8px;line-height:1.45;min-height:40px;max-height:140px;field-sizing:content}
 .sentence .original{color:#526079;font-size:13px;overflow-wrap:anywhere}
